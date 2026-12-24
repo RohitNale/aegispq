@@ -1,0 +1,55 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/crypto-ssh",
+    "crates/vault",
+    "crates/ssh-config",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/RohitNale/aegispq"
+
+[workspace.dependencies]
+zeroize = { version = "1.9", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+sha2 = "0.11"
+hex = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[package]
+name = "aegispq"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Offline-first post-quantum SSH key auditor, generator, host manager, and encrypted secret vault"
+default-run = "aegispq"
+
+[[bin]]
+name = "aegispq"
+path = "src/main.rs"
+
+[dependencies]
+aegispq-crypto-ssh = { path = "crates/crypto-ssh" }
+aegispq-vault = { path = "crates/vault" }
+aegispq-ssh-config = { path = "crates/ssh-config" }
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+serde = { workspace = true }
+serde_json = { workspace = true }
+zeroize = { workspace = true }
+chrono = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

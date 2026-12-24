@@ -1,0 +1,25 @@
+# Rustyard registry manifest for AegisPQ.
+#
+# Ready to copy to `registry/apps/aegispq.toml` in rustyardorg/rustyard once
+# the repository is public and a `v*` release with the built archives exists.
+# Keep every field within the Rustyard manifest schema; unknown fields are
+# rejected by their CI.
+id = "aegispq"
+name = "AegisPQ"
+description = "Offline post-quantum SSH key auditor, hybrid key generator, host manager, and encrypted secret vault."
+repository = "https://github.com/RohitNale/aegispq"
+category = "system"
+gui = true
+binaries = ["aegispq"]
+keywords = [
+    "ml-dsa",
+    "ed25519",
+    "argon2id",
+    "xchacha20",
+    "totp",
+    "bip39",
+    "passphrase",
+    "openssh",
+    "keyring",
+    "security",
+]

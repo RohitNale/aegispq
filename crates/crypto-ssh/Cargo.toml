@@ -1,0 +1,31 @@
+[package]
+name = "aegispq-crypto-ssh"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Post-quantum SSH key auditing and generation (hybrid ML-DSA-44 + Ed25519, BIP-39 deterministic keys)"
+
+[dependencies]
+ssh-key = { version = "0.7.1", features = [
+    "alloc",
+    "std",
+    "ed25519",
+    "p384",
+    "p256",
+    "p521",
+    "rsa",
+    "mldsa44-ed25519",
+    "mldsa87-p384",
+    "encryption",
+    "getrandom",
+    "rand_core",
+] }
+bip39 = { version = "3.0", features = ["rand"] }
+rand_chacha = "0.10"
+sha2 = { workspace = true }
+zeroize = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

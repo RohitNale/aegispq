@@ -1,0 +1,10 @@
+{
+  "detector": {
+    "designSystem": {
+      "enabled": true,
+      "files": [
+        "DESIGN.md"
+      ]
+    }
+  }
+}
