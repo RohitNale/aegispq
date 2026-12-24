@@ -2,13 +2,14 @@
 //! and safe IdentityFile rotation with backup-before-write.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, div, px};
+use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, div};
 
 use aegispq_ssh_config::HostEntry;
 
 use crate::app::{AegisApp, InputTarget};
 use crate::theme::{self, *};
 use crate::ui;
+use crate::ui::px;
 
 fn cell_label(value: impl Into<gpui::SharedString>, color: u32) -> Div {
     div()
@@ -118,6 +119,7 @@ fn host_row(
                 .flex_col()
                 .flex_1()
                 .min_w(px(0.))
+                .overflow_hidden()
                 .gap(px(2.))
                 .child(
                     div()
@@ -144,7 +146,9 @@ fn host_row(
                 .flex()
                 .flex_col()
                 .flex_none()
-                .w(px(184.))
+                .w(px(140.))
+                .min_w(px(0.))
+                .overflow_hidden()
                 .gap(px(2.))
                 .child(cell_label(hostname, TEXT_MUTED))
                 .child(
@@ -162,7 +166,9 @@ fn host_row(
                 .flex()
                 .flex_col()
                 .flex_none()
-                .w(px(176.))
+                .w(px(136.))
+                .min_w(px(0.))
+                .overflow_hidden()
                 .gap(px(2.))
                 .child(
                     div()
@@ -177,6 +183,8 @@ fn host_row(
                     div()
                         .text_size(px(11.))
                         .text_color(c(TEXT_FAINT))
+                        .whitespace_nowrap()
+                        .overflow_hidden()
                         .child("IdentityFile"),
                 ),
         )
@@ -186,7 +194,9 @@ fn host_row(
                 .flex()
                 .flex_col()
                 .flex_none()
-                .w(px(166.))
+                .w(px(128.))
+                .min_w(px(0.))
+                .overflow_hidden()
                 .items_start()
                 .gap(px(3.))
                 .child(status)
@@ -206,7 +216,7 @@ fn host_row(
             div()
                 .flex()
                 .flex_none()
-                .w(px(58.))
+                .w(px(52.))
                 .justify_end()
                 .child(theme::link_button(
                     format!("host-test-{idx}"),
@@ -345,23 +355,26 @@ pub fn view(app: &AegisApp, cx: &mut Context<AegisApp>) -> AnyElement {
                 .child(div().flex_1().min_w(px(0.)).child(section_label("ALIAS")))
                 .child(
                     div()
-                        .w(px(184.))
+                        .w(px(140.))
                         .flex_none()
+                        .overflow_hidden()
                         .child(section_label("DESTINATION")),
                 )
                 .child(
                     div()
-                        .w(px(176.))
+                        .w(px(136.))
                         .flex_none()
+                        .overflow_hidden()
                         .child(section_label("IDENTITYFILE")),
                 )
                 .child(
                     div()
-                        .w(px(166.))
+                        .w(px(128.))
                         .flex_none()
+                        .overflow_hidden()
                         .child(section_label("REACHABILITY")),
                 )
-                .child(div().w(px(58.)).flex_none()),
+                .child(div().w(px(52.)).flex_none()),
         );
         for (idx, host) in &visible {
             panel = panel.child(host_row(*idx, host, app, cx));

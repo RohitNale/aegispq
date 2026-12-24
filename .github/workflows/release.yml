@@ -4,6 +4,12 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag to build and publish (for example, v0.1.0)
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -23,25 +29,29 @@ jobs:
             os: ubuntu-22.04
             archive: tar.gz
           - target: aarch64-apple-darwin
-            os: macos-14
+            os: macos-latest
             archive: tar.gz
           - target: x86_64-apple-darwin
-            os: macos-14
+            os: macos-15-intel
             archive: tar.gz
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             archive: zip
     runs-on: ${{ matrix.os }}
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config clang libclang-dev \
+            build-essential pkg-config clang libclang-dev libdbus-1-dev \
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev wayland-protocols \
             libxcb1-dev libxcb-randr0-dev libxcb-xfixes0-dev libxcb-shape0-dev \
             libxcb-keysyms1-dev libxcb-icccm4-dev libxcb-xkb-dev libx11-xcb-dev \
@@ -60,27 +70,86 @@ jobs:
       - name: Build release binary
         run: cargo build --release --locked --target ${{ matrix.target }}
 
-      - name: Package archive (Unix)
-        if: matrix.archive == 'tar.gz'
+      - name: Package Linux archive
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
-          name="aegispq-${GITHUB_REF_NAME}-${{ matrix.target }}"
-          mkdir -p "dist/$name"
+          version="${RELEASE_TAG#v}"
+          name="aegispq-${version}-${{ matrix.target }}"
+          mkdir -p "dist/$name/usr/share/applications" \
+            "dist/$name/usr/share/icons/hicolor/512x512/apps"
           cp "target/${{ matrix.target }}/release/aegispq" "dist/$name/aegispq"
           chmod +x "dist/$name/aegispq"
           cp README.md LICENSE "dist/$name/"
+          cp -R assets "dist/$name/assets"
+          cp assets/logo.png "dist/$name/usr/share/icons/hicolor/512x512/apps/aegispq.png"
+          cat > "dist/$name/usr/share/applications/aegispq.desktop" <<'EOF'
+          [Desktop Entry]
+          Type=Application
+          Name=AegisPQ
+          Comment=Post-Quantum SSH Defense
+          Exec=aegispq
+          Icon=aegispq
+          Terminal=false
+          Categories=Development;Security;Utility;
+          EOF
           tar -C dist -czf "dist/$name.tar.gz" "$name"
+
+      - name: Package macOS app bundle archive
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          name="aegispq-${version}-${{ matrix.target }}"
+          app="dist/$name/AegisPQ.app/Contents"
+          mkdir -p "$app/MacOS" "$app/Resources" "dist/$name/assets"
+          cp "target/${{ matrix.target }}/release/aegispq" "$app/MacOS/aegispq"
+          chmod +x "$app/MacOS/aegispq"
+          cp README.md LICENSE "dist/$name/"
+          cp -R assets "dist/$name/assets"
+
+          iconset="$(mktemp -d)/AegisPQ.iconset"
+          mkdir -p "$iconset"
+          for size in 16 32 128 256 512; do
+            sips -z "$size" "$size" assets/logo.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+          done
+          for size in 16 32 128 256 512; do
+            doubled=$((size * 2))
+            sips -z "$doubled" "$doubled" assets/logo.png \
+              --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+          done
+          iconutil -c icns "$iconset" -o "$app/Resources/AegisPQ.icns"
+          version="${RELEASE_TAG#v}"
+          cat > "$app/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key><string>aegispq</string>
+            <key>CFBundleIdentifier</key><string>com.aegispq.desktop</string>
+            <key>CFBundleName</key><string>AegisPQ</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${version}</string>
+            <key>CFBundleVersion</key><string>${version}</string>
+            <key>CFBundleIconFile</key><string>AegisPQ.icns</string>
+          </dict>
+          </plist>
+          EOF
+          tar -C "dist/$name" -czf "dist/$name.tar.gz" AegisPQ.app assets README.md LICENSE
 
       - name: Package archive (Windows)
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
-          $name = "aegispq-${env:GITHUB_REF_NAME}-${{ matrix.target }}"
+          $version = $env:RELEASE_TAG -replace '^v', ''
+          $name = "aegispq-$version-${{ matrix.target }}"
           $stage = "dist/$name"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item "target/${{ matrix.target }}/release/aegispq.exe" "$stage/aegispq.exe"
           Copy-Item README.md, LICENSE $stage
+          Copy-Item -Recurse assets "$stage/assets"
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip" -Force
 
       - name: Upload release archive
@@ -96,6 +165,8 @@ jobs:
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
       - name: Download release archives
         uses: actions/download-artifact@v4
@@ -108,15 +179,16 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          sha256sum *.tar.gz *.zip > SHA256SUMS
-          cat SHA256SUMS
+          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || github.ref_name }}
           files: |
             dist/*.tar.gz
             dist/*.zip
-            dist/SHA256SUMS
+            dist/SHA256SUMS.txt
           generate_release_notes: true
           draft: false

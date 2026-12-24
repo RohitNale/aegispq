@@ -4,13 +4,123 @@
 //! monospace for fingerprints/key material, and a single cyan accent reserved
 //! for primary actions, selection, and focus.
 
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
+
 use gpui::prelude::*;
 use gpui::{
-    ClickEvent, CursorStyle, Div, ElementId, FontWeight, Hsla, SharedString, Stateful, Window, div,
-    px, rgb, rgba,
+    App, ClickEvent, CursorStyle, Div, ElementId, FontWeight, Hsla, SharedString, Stateful, Window,
+    div, rgb, rgba,
 };
+use gpui_kit::component::{Theme, ThemeMode};
 
 use aegispq_crypto_ssh::RiskClass;
+
+static ZOOM_PERCENT: AtomicU16 = AtomicU16::new(100);
+
+/// Set the UI zoom percentage, clamped to `[80, 160]`.
+pub fn set_zoom_percent(percent: u16) -> u16 {
+    let percent = percent.clamp(80, 160);
+    ZOOM_PERCENT.store(percent, Ordering::Relaxed);
+    percent
+}
+
+/// Current UI zoom percentage.
+pub fn zoom_percent() -> u16 {
+    ZOOM_PERCENT.load(Ordering::Relaxed)
+}
+
+/// Scale a logical pixel value by the current UI zoom percentage.
+pub fn px(value: f32) -> gpui::Pixels {
+    gpui::px(value * f32::from(zoom_percent()) / 100.0)
+}
+
+// ── Appearance ───────────────────────────────────────────────────────────────
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Appearance {
+    Light,
+    #[default]
+    Dark,
+    System,
+}
+
+impl Appearance {
+    pub const ALL: [Appearance; 3] = [Appearance::Light, Appearance::Dark, Appearance::System];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Appearance::Light => "Light",
+            Appearance::Dark => "Dark",
+            Appearance::System => "System",
+        }
+    }
+
+    pub fn resolves_dark(self, window: Option<&Window>, cx: &App) -> bool {
+        match self {
+            Appearance::Light => false,
+            Appearance::Dark => true,
+            Appearance::System => matches!(
+                window
+                    .map(|w| w.appearance())
+                    .unwrap_or_else(|| cx.window_appearance()),
+                gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
+            ),
+        }
+    }
+}
+
+static IS_DARK: AtomicBool = AtomicBool::new(true);
+
+pub fn is_dark() -> bool {
+    IS_DARK.load(Ordering::Relaxed)
+}
+
+/// Apply the requested appearance to both AegisPQ's palette and GPUI Kit's
+/// global theme so TitleBar, window controls, buttons, and popup menus match.
+pub fn apply_appearance(appearance: Appearance, window: Option<&Window>, cx: &mut App) -> bool {
+    let dark = appearance.resolves_dark(window, cx);
+    IS_DARK.store(dark, Ordering::Relaxed);
+    sync_gpui_theme(dark, cx);
+    dark
+}
+
+/// Project AegisPQ's active Light or Dark tokens onto GPUI Kit's global theme.
+pub fn sync_gpui_theme(dark: bool, cx: &mut App) {
+    let mode = if dark {
+        ThemeMode::Dark
+    } else {
+        ThemeMode::Light
+    };
+    Theme::change(mode, None, cx);
+    Theme::update(cx, |theme| {
+        theme.background = c(BG);
+        theme.foreground = c(TEXT);
+        theme.popover = c(SURFACE);
+        theme.popover_foreground = c(TEXT);
+        theme.title_bar = c(TOPBAR);
+        theme.title_bar_border = c(BORDER);
+        theme.secondary = c(SURFACE_2);
+        theme.secondary_foreground = c(TEXT);
+        theme.secondary_hover = c(SURFACE_3);
+        theme.secondary_active = c(BORDER);
+        theme.muted = c(SURFACE_2);
+        theme.muted_foreground = c(TEXT_MUTED);
+        theme.accent = c(SURFACE_2);
+        theme.accent_foreground = c(TEXT);
+        theme.primary = c(ACCENT);
+        theme.primary_foreground = c(ACCENT_INK);
+        theme.primary_hover = c(ACCENT_HOVER);
+        theme.danger = c(DANGER);
+        theme.danger_foreground = rgb(0xFFFFFF).into();
+        theme.danger_hover = c(DANGER);
+        theme.danger_active = c(DANGER);
+        theme.border = c(BORDER);
+        theme.input = c(BORDER);
+        theme.ring = c(ACCENT);
+        theme.font_family = FONT_SANS.into();
+        theme.mono_font_family = FONT_MONO.into();
+    });
+}
 
 // ── Palette ──────────────────────────────────────────────────────────────────
 pub const BG: u32 = 0x0B0F14;
@@ -45,7 +155,29 @@ pub const FONT_SANS: &str = "Source Sans 3";
 pub const FONT_MONO: &str = "JetBrains Mono";
 
 pub fn c(hex: u32) -> Hsla {
-    rgb(hex).into()
+    if is_dark() {
+        return rgb(hex).into();
+    }
+    let mapped = match hex {
+        BG => 0xF4F7FA,
+        SIDEBAR => 0xECF1F6,
+        SURFACE => 0xFFFFFF,
+        SURFACE_2 => 0xE8EEF4,
+        SURFACE_3 => 0xDCE4EC,
+        BORDER => 0xCFD8E2,
+        BORDER_STRONG => 0x9FB0C2,
+        TEXT => 0x0F1720,
+        TEXT_MUTED => 0x425466,
+        TEXT_FAINT => 0x5E7285,
+        ACCENT => 0x0277BD,
+        ACCENT_HOVER => 0x015D94,
+        ACCENT_INK => 0xFFFFFF,
+        SUCCESS => 0x1B7F37,
+        WARNING => 0x9A6700,
+        DANGER => 0xC62828,
+        other => other,
+    };
+    rgb(mapped).into()
 }
 
 // ── Status line ─────────────────────────────────────────────────────────────
@@ -105,7 +237,23 @@ impl StatusMessage {
 }
 
 pub fn tint(hex_rgba: u32) -> Hsla {
-    rgba(hex_rgba).into()
+    if is_dark() {
+        return rgba(hex_rgba).into();
+    }
+    let mapped = match hex_rgba {
+        ACCENT_TINT => 0x0277BD1A,
+        ACCENT_BORDER => 0x0277BD55,
+        SUCCESS_TINT => 0x1B7F3718,
+        SUCCESS_BORDER => 0x1B7F374D,
+        WARNING_TINT => 0x9A670018,
+        WARNING_BORDER => 0x9A67004D,
+        DANGER_TINT => 0xC6282818,
+        DANGER_BORDER => 0xC628284D,
+        0xF8514940 => 0xC6282829,
+        NEUTRAL_TINT => 0x42546614,
+        other => other,
+    };
+    rgba(mapped).into()
 }
 
 // ── Text helpers ─────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 //! RFC 6238 TOTP code generation on top of `totp-rs`.
 
 use totp_rs::{Algorithm, Builder, Secret, Totp};
+use zeroize::Zeroizing;
 
 use crate::VaultError;
 
@@ -22,17 +23,17 @@ fn parse_secret(normalized: &str) -> Result<Secret, VaultError> {
     }
     // Accept padded input as well.
     let rem = normalized.len() % 8;
-    let padded = if rem == 0 {
+    let padded = Zeroizing::new(if rem == 0 {
         normalized.to_owned()
     } else {
         format!("{normalized}{}", "=".repeat(8 - rem))
-    };
+    });
     Secret::try_from_base32(&padded)
         .map_err(|_| VaultError::InvalidEntry("TOTP secret is not valid Base32".into()))
 }
 
 fn build_totp(secret: &str, digits: u8) -> Result<Totp, VaultError> {
-    let normalized = normalize_base32(secret);
+    let normalized = Zeroizing::new(normalize_base32(secret));
     let secret = parse_secret(&normalized)?;
     Builder::new()
         .with_algorithm(Algorithm::SHA1)

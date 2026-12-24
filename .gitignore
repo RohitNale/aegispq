@@ -1,4 +1,27 @@
 /target
+/dist
+*.pdb
 **/*.rs.bk
 .DS_Store
+Thumbs.db
+
+# Local credentials and secrets
+.env
+.env.*
+!.env.example
+/.ssh/
+/secrets/
+*.pem
+*.p12
+*.pfx
+*.key
+
+# Machine-local editor and design-tool configuration
+.vscode/mcp.json
+.vscode/*.local.json
 .impeccable/config.local.json
+.idea/
+
+# Logs and crash dumps
+*.log
+*.dmp

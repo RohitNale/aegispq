@@ -1,11 +1,14 @@
 //! Shared layout helpers for AegisPQ screens.
 
+pub mod icons;
+
 use gpui::prelude::*;
-use gpui::{ClickEvent, Div, FontWeight, SharedString, Stateful, div, px};
+use gpui::{ClickEvent, Div, FontWeight, SharedString, Stateful, div};
 
 use aegispq_crypto_ssh::audit::RiskClass;
 
 use crate::theme::{self, *};
+pub use crate::theme::{px, set_zoom_percent};
 
 /// Break a long unbroken string into fixed-width display lines.
 pub fn chunked(text: &str, width: usize) -> Vec<String> {
@@ -50,10 +53,13 @@ pub fn page_header(title: &'static str, subtitle: &'static str, right: impl Into
         .justify_between()
         .gap(px(20.))
         .w_full()
+        .min_w(px(0.))
         .child(
             div()
                 .flex()
                 .flex_col()
+                .flex_1()
+                .min_w(px(0.))
                 .gap(px(4.))
                 .max_w(px(660.))
                 .child(theme::title(title))

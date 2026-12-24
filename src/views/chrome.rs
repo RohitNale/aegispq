@@ -1,12 +1,21 @@
 //! Persistent application chrome: sidebar, top bar, status bar.
 
 use gpui::prelude::*;
-use gpui::{ClickEvent, Context, Div, FontWeight, div, px};
+use gpui::{
+    AnyView, App, ClickEvent, Context, Div, FontWeight, Render, SharedString, Window, div, img,
+};
+use gpui_kit::Anchor;
+use gpui_kit::component::IconName as KitIconName;
+use gpui_kit::component::TitleBar;
+use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::menu::{DropdownMenu, PopupMenu, PopupMenuItem};
 
 use aegispq_crypto_ssh::audit::RiskClass;
 
-use crate::app::{AegisApp, View};
-use crate::theme::{self, *};
+use crate::app::{AegisApp, COMMAND_K, MENU_ACTIONS, PaletteAction, View};
+use crate::theme::*;
+use crate::ui::icons::{IconName, render_icon};
+use crate::ui::px;
 
 fn sidebar_label(view: View) -> &'static str {
     match view {
@@ -14,7 +23,49 @@ fn sidebar_label(view: View) -> &'static str {
         View::Keys => "SSH Keys",
         View::Vault => "Secret Vault",
         View::Hosts => "SSH Hosts",
+        View::Settings => "Settings",
     }
+}
+
+fn sidebar_icon(view: View) -> IconName {
+    match view {
+        View::Audit => IconName::Audit,
+        View::Keys => IconName::Keys,
+        View::Vault => IconName::Vault,
+        View::Hosts => IconName::Hosts,
+        View::Settings => IconName::Settings,
+    }
+}
+
+fn sidebar_tooltip(view: View) -> &'static str {
+    match view {
+        View::Audit => "Security Audit (Ctrl/Cmd+1)",
+        View::Keys => "SSH Keys (Ctrl/Cmd+2)",
+        View::Vault => "Secret Vault (Ctrl/Cmd+3)",
+        View::Hosts => "SSH Hosts (Ctrl/Cmd+4)",
+        View::Settings => "Settings",
+    }
+}
+
+struct SidebarTooltip(SharedString);
+
+impl Render for SidebarTooltip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(10.))
+            .py(px(6.))
+            .rounded(px(4.))
+            .bg(c(SURFACE_2))
+            .border_1()
+            .border_color(c(BORDER))
+            .text_size(px(12.))
+            .text_color(c(TEXT))
+            .child(self.0.clone())
+    }
+}
+
+fn sidebar_tooltip_view(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    move |_, cx| cx.new(|_| SidebarTooltip(text.into())).into()
 }
 
 pub fn sidebar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
@@ -32,6 +83,7 @@ pub fn sidebar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
     } else {
         TEXT_FAINT
     };
+    let settings_selected = app.view == View::Settings;
 
     let rows: Vec<(View, String, u32)> = vec![
         (
@@ -56,67 +108,86 @@ pub fn sidebar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
         ),
     ];
 
-    let mut nav = div().flex().flex_col().gap(px(2.)).px(px(10.));
-    for (idx, (view, count, count_color)) in rows.into_iter().enumerate() {
+    let mut nav = div()
+        .flex()
+        .flex_col()
+        .gap(px(2.))
+        .px(px(if app.sidebar_collapsed { 6. } else { 10. }))
+        .when(app.sidebar_collapsed, |el| el.items_center());
+    for (view, count, count_color) in rows {
         let selected = app.view == view;
-        nav = nav.child(
-            div()
-                .id(format!("nav-{}", view.short_label()))
-                .flex()
-                .flex_row()
-                .items_center()
-                .gap(px(8.))
-                .h(px(36.))
-                .px(px(8.))
-                .rounded(px(5.))
-                .cursor_pointer()
-                .when(selected, |el| el.bg(c(SURFACE_2)))
-                .hover(move |s| s.bg(c(SURFACE)))
-                .on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| this.switch_view(view, cx)),
+        let row = div()
+            .id(format!("nav-{}", view.short_label()))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(if app.sidebar_collapsed { 0. } else { 8. }))
+            .h(px(36.))
+            .px(px(if app.sidebar_collapsed { 0. } else { 8. }))
+            .rounded(px(5.))
+            .cursor_pointer()
+            .text_color(c(if selected { TEXT } else { TEXT_MUTED }))
+            .when(selected, |el| el.bg(c(SURFACE_2)))
+            .when(app.sidebar_collapsed, |el| el.justify_center())
+            .when(app.sidebar_collapsed, |el| el.size(px(36.)))
+            .hover(move |s| {
+                s.bg(c(if selected { SURFACE_2 } else { SURFACE }))
+                    .text_color(c(TEXT))
+            })
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.switch_view(view, cx)))
+            .when(app.sidebar_collapsed, |el| {
+                el.tooltip(sidebar_tooltip_view(sidebar_tooltip(view)))
+            })
+            .child(
+                div()
+                    .w(px(if app.sidebar_collapsed { 0. } else { 2. }))
+                    .h(px(18.))
+                    .rounded(px(1.))
+                    .when(selected, |el| el.bg(c(ACCENT))),
+            )
+            .child(
+                render_icon(
+                    sidebar_icon(view),
+                    px(16.),
+                    c(if selected { ACCENT } else { TEXT_MUTED }),
                 )
-                .child(
-                    div()
-                        .w(px(2.))
-                        .h(px(18.))
-                        .rounded(px(1.))
-                        .when(selected, |el| el.bg(c(ACCENT))),
-                )
-                .child(
-                    div()
-                        .w(px(16.))
-                        .font_family(FONT_MONO)
-                        .text_size(px(10.))
-                        .text_color(c(if selected { ACCENT } else { TEXT_FAINT }))
-                        .child(format!("{:02}", idx + 1)),
-                )
-                .child(
+                .when(!selected, |icon| {
+                    icon.hover(|style| style.text_color(c(TEXT)))
+                }),
+            )
+            .when(!app.sidebar_collapsed, |el| {
+                el.child(
                     div()
                         .flex_1()
+                        .min_w(px(0.))
+                        .overflow_hidden()
+                        .whitespace_nowrap()
                         .text_size(px(13.))
                         .font_weight(if selected {
                             FontWeight::SEMIBOLD
                         } else {
                             FontWeight::NORMAL
                         })
-                        .text_color(c(if selected { TEXT } else { TEXT_MUTED }))
                         .child(sidebar_label(view)),
                 )
-                .child(
+            })
+            .when(!app.sidebar_collapsed, |el| {
+                el.child(
                     div()
                         .font_family(FONT_MONO)
                         .text_size(px(10.))
                         .text_color(c(count_color))
                         .child(count),
-                ),
-        );
+                )
+            });
+        nav = nav.child(row);
     }
 
     div()
         .flex()
         .flex_col()
         .flex_none()
-        .w(px(232.))
+        .w(px(if app.sidebar_collapsed { 64. } else { 232. }))
         .h_full()
         .bg(c(SIDEBAR))
         .border_r_1()
@@ -126,47 +197,27 @@ pub fn sidebar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
+                .justify_end()
+                .when(app.sidebar_collapsed, |el| el.justify_center())
                 .h(px(56.))
-                .px(px(16.))
-                .border_b_1()
-                .border_color(c(BORDER))
+                .px(px(if app.sidebar_collapsed { 6. } else { 12. }))
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .w(px(28.))
-                        .h(px(28.))
-                        .rounded(px(6.))
-                        .bg(tint(ACCENT_TINT))
-                        .border_1()
-                        .border_color(tint(ACCENT_BORDER))
-                        .child(
-                            div()
-                                .font_family(FONT_MONO)
-                                .font_weight(FontWeight::BOLD)
-                                .text_size(px(14.))
-                                .text_color(c(ACCENT))
-                                .child("A"),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .text_size(px(14.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(c(TEXT))
-                                .child("AegisPQ"),
-                        )
-                        .child(
-                            div()
-                                .text_size(px(10.5))
-                                .text_color(c(TEXT_FAINT))
-                                .child("Post-Quantum SSH Defense"),
+                    Button::new("sidebar-toggle")
+                        .ghost()
+                        .compact()
+                        .h(px(30.))
+                        .icon(if app.sidebar_collapsed {
+                            KitIconName::PanelLeftOpen
+                        } else {
+                            KitIconName::PanelLeftClose
+                        })
+                        .accessibility_label(if app.sidebar_collapsed {
+                            "Expand sidebar"
+                        } else {
+                            "Collapse sidebar"
+                        })
+                        .on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_sidebar(cx)),
                         ),
                 ),
         )
@@ -176,8 +227,9 @@ pub fn sidebar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
                 .flex()
                 .flex_col()
                 .gap(px(6.))
-                .pt(px(16.))
-                .child(div().px(px(18.)).child(section_label("WORKSPACE")))
+                .when(!app.sidebar_collapsed, |el| {
+                    el.child(div().px(px(18.)).child(section_label("WORKSPACE")))
+                })
                 .child(nav),
         )
         // Bottom context
@@ -187,40 +239,254 @@ pub fn sidebar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
                 .flex()
                 .flex_col()
                 .gap(px(8.))
-                .p(px(12.))
+                .p(px(if app.sidebar_collapsed { 8. } else { 12. }))
                 .border_t_1()
                 .border_color(c(BORDER))
+                .when(app.sidebar_collapsed, |el| el.items_center())
+                .when(!app.sidebar_collapsed, |el| {
+                    el.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(4.))
+                            .px(px(6.))
+                            .py(px(4.))
+                            .child(section_label("OFFLINE BY DESIGN"))
+                            .child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .line_height(px(16.))
+                                    .text_color(c(TEXT_MUTED))
+                                    .child(
+                                        "Keys, host config, and vault never leave this machine.",
+                                    ),
+                            ),
+                    )
+                })
                 .child(
                     div()
+                        .id("settings-nav")
                         .flex()
-                        .flex_col()
-                        .gap(px(4.))
-                        .px(px(6.))
-                        .py(px(4.))
-                        .child(section_label("OFFLINE BY DESIGN"))
-                        .child(
-                            div()
-                                .text_size(px(11.5))
-                                .line_height(px(16.))
-                                .text_color(c(TEXT_MUTED))
-                                .child("Keys, host config, and vault never leave this machine."),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
+                        .flex_row()
                         .items_center()
-                        .justify_between()
-                        .px(px(6.))
+                        .gap(px(if app.sidebar_collapsed { 0. } else { 8. }))
+                        .h(px(36.))
+                        .px(px(if app.sidebar_collapsed { 0. } else { 8. }))
+                        .rounded(px(5.))
+                        .cursor_pointer()
+                        .text_color(c(if settings_selected { TEXT } else { TEXT_MUTED }))
+                        .when(settings_selected, |el| el.bg(c(SURFACE_2)))
+                        .when(app.sidebar_collapsed, |el| el.justify_center())
+                        .when(app.sidebar_collapsed, |el| el.size(px(36.)))
+                        .hover(move |s| {
+                            s.bg(c(if settings_selected {
+                                SURFACE_2
+                            } else {
+                                SURFACE
+                            }))
+                            .text_color(c(TEXT))
+                        })
+                        .when(app.sidebar_collapsed, |el| {
+                            el.tooltip(sidebar_tooltip_view("Settings"))
+                        })
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.switch_view(View::Settings, cx)
+                        }))
                         .child(
-                            div()
-                                .text_size(px(10.5))
-                                .text_color(c(TEXT_FAINT))
-                                .child(format!("AegisPQ v{}", env!("CARGO_PKG_VERSION"))),
+                            render_icon(
+                                IconName::Settings,
+                                px(16.),
+                                c(if settings_selected {
+                                    ACCENT
+                                } else {
+                                    TEXT_MUTED
+                                }),
+                            )
+                            .when(!settings_selected, |icon| {
+                                icon.hover(|style| style.text_color(c(TEXT)))
+                            }),
                         )
-                        .child(kbd("Ctrl K")),
+                        .when(!app.sidebar_collapsed, |el| {
+                            el.child(
+                                div()
+                                    .flex_1()
+                                    .text_size(px(13.))
+                                    .font_weight(if settings_selected {
+                                        FontWeight::SEMIBOLD
+                                    } else {
+                                        FontWeight::NORMAL
+                                    })
+                                    .child("Settings"),
+                            )
+                        }),
                 ),
         )
+}
+
+fn menu_item_element(label: &'static str, hint: &'static str) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(px(12.))
+        .w_full()
+        .h(px(28.))
+        .child(
+            div()
+                .flex_1()
+                .text_size(px(13.))
+                .text_color(c(TEXT))
+                .child(label),
+        )
+        .child(kbd(hint))
+}
+
+fn add_menu_action(
+    menu: PopupMenu,
+    action: PaletteAction,
+    label: &'static str,
+    hint: &'static str,
+) -> PopupMenu {
+    let action: Box<dyn gpui::Action> = match action {
+        PaletteAction::OpenPalette => Box::new(crate::app::MenuOpenPalette),
+        PaletteAction::CheckUpdates => Box::new(crate::app::MenuCheckUpdates),
+        PaletteAction::ZoomIn => Box::new(crate::app::MenuZoomIn),
+        PaletteAction::ZoomOut => Box::new(crate::app::MenuZoomOut),
+        PaletteAction::ResetZoom => Box::new(crate::app::MenuResetZoom),
+        PaletteAction::CloseWindow => Box::new(crate::app::MenuCloseWindow),
+        PaletteAction::Quit => Box::new(crate::app::MenuQuit),
+        _ => return menu,
+    };
+    menu.item(
+        PopupMenuItem::element(move |_, _| menu_item_element(label, hint))
+            .accessibility_label(label)
+            .action(action),
+    )
+}
+
+fn add_appearance_item(menu: PopupMenu, mode: Appearance, active: Appearance) -> PopupMenu {
+    let action: Box<dyn gpui::Action> = match mode {
+        Appearance::Light => Box::new(crate::app::MenuAppearanceLight),
+        Appearance::Dark => Box::new(crate::app::MenuAppearanceDark),
+        Appearance::System => Box::new(crate::app::MenuAppearanceSystem),
+    };
+    let is_active = mode == active;
+    let label = mode.label();
+    menu.item(PopupMenuItem::new(label).checked(is_active).action(action))
+}
+
+pub fn title_bar(app: &AegisApp, cx: &mut Context<AegisApp>) -> impl IntoElement {
+    let focus_handle = app.focus_handle.clone();
+    let trigger_focus_handle = app.app_menu_focus_handle.clone();
+    let current_appearance = app.appearance;
+    let app_entity = cx.entity().downgrade();
+    let menu_button = Button::new("application-menu-button")
+        .ghost()
+        .compact()
+        .text_color(c(TEXT))
+        .icon(KitIconName::Menu)
+        .accessibility_label("Application menu")
+        .track_focus(&trigger_focus_handle)
+        .dropdown_menu_with_anchor(Anchor::TopLeft, move |mut menu, _, _| {
+            menu = menu
+                .action_context(focus_handle.clone())
+                .accessibility_label("Application menu")
+                .label("ACTIONS");
+            for (index, action) in MENU_ACTIONS.iter().copied().enumerate() {
+                match index {
+                    2 => menu = menu.separator().label("DISPLAY"),
+                    5 => menu = menu.separator().label("WINDOW"),
+                    _ => {}
+                }
+                if let Some(item) = crate::app::palette_item(action) {
+                    menu = add_menu_action(menu, action, item.label, item.hint);
+                }
+            }
+            menu = menu.separator().label("APPEARANCE");
+            for mode in Appearance::ALL {
+                menu = add_appearance_item(menu, mode, current_appearance);
+            }
+            menu
+        })
+        .on_open_change(move |open, _, cx| {
+            if *open && let Some(app_entity) = app_entity.upgrade() {
+                app_entity.update(cx, |app, cx| {
+                    app.palette_open = false;
+                    app.active_input = None;
+                    cx.notify();
+                });
+            }
+        });
+
+    let center_offset = if cfg!(target_os = "macos") {
+        px(0.)
+    } else {
+        // Offset for 0px left padding vs 102px right window controls so title
+        // stays optically centered in the full window.
+        px(102.)
+    };
+
+    let title_bar = TitleBar::new()
+        .bg(c(TOPBAR))
+        .text_color(c(TEXT))
+        .border_b_1()
+        .border_color(c(BORDER));
+    let title_bar = if cfg!(target_os = "macos") {
+        title_bar
+    } else {
+        title_bar.pl(px(0.))
+    };
+
+    title_bar.child(
+        div()
+            .relative()
+            .flex()
+            .items_center()
+            .w_full()
+            .h_full()
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left_0()
+                    .right_0()
+                    .pl(center_offset)
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .w(px(20.))
+                            .h(px(20.))
+                            .rounded(px(5.))
+                            .bg(tint(ACCENT_TINT))
+                            .border_1()
+                            .border_color(tint(ACCENT_BORDER))
+                            .child(img(crate::assets::logo_image()).w(px(13.)).h(px(13.))),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(c(TEXT))
+                            .whitespace_nowrap()
+                            .child("AegisPQ"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(c(TEXT_MUTED))
+                            .whitespace_nowrap()
+                            .child("Post-Quantum SSH Defense"),
+                    ),
+            )
+            .child(div().flex().items_center().child(menu_button)),
+    )
 }
 
 pub fn topbar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
@@ -230,6 +496,9 @@ pub fn topbar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
         .flex_row()
         .items_center()
         .justify_between()
+        .gap(px(12.))
+        .min_w(px(0.))
+        .overflow_hidden()
         .h(px(52.))
         .px(px(24.))
         .bg(c(TOPBAR))
@@ -239,25 +508,38 @@ pub fn topbar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .min_w(px(0.))
+                .overflow_hidden()
+                .gap(px(10.))
                 .child(
                     div()
-                        .text_size(px(11.5))
-                        .text_color(c(TEXT_FAINT))
-                        .child("AegisPQ"),
-                )
-                .child(
-                    div()
-                        .text_size(px(11.5))
-                        .text_color(c(TEXT_FAINT))
-                        .child("/"),
-                )
-                .child(
-                    div()
-                        .text_size(px(12.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(c(TEXT))
-                        .child(app.view.label()),
+                        .flex()
+                        .items_center()
+                        .min_w(px(0.))
+                        .overflow_hidden()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(c(TEXT_FAINT))
+                                .whitespace_nowrap()
+                                .child("AegisPQ"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(c(TEXT_FAINT))
+                                .child("/"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(c(TEXT))
+                                .whitespace_nowrap()
+                                .overflow_hidden()
+                                .child(app.view.label()),
+                        ),
                 ),
         )
         .child(
@@ -283,7 +565,7 @@ pub fn topbar(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
                         .text_color(c(TEXT_MUTED))
                         .child("Command palette"),
                 )
-                .child(kbd("Ctrl K")),
+                .child(kbd(COMMAND_K)),
         )
 }
 
@@ -359,7 +641,9 @@ pub fn status_bar(app: &AegisApp, cx: &mut Context<AegisApp>) -> gpui::Stateful<
                 .flex()
                 .items_center()
                 .gap(px(7.))
+                .flex_1()
                 .min_w(px(0.))
+                .overflow_hidden()
                 .child(
                     div()
                         .flex_none()
@@ -370,6 +654,7 @@ pub fn status_bar(app: &AegisApp, cx: &mut Context<AegisApp>) -> gpui::Stateful<
                 )
                 .child(
                     div()
+                        .min_w(px(0.))
                         .text_size(px(11.5))
                         .text_color(c(TEXT_MUTED))
                         .whitespace_nowrap()
@@ -378,10 +663,4 @@ pub fn status_bar(app: &AegisApp, cx: &mut Context<AegisApp>) -> gpui::Stateful<
                 ),
         )
         .child(right)
-}
-
-/// Shared off-state color for empty picks (kept here so screens stay terse).
-#[allow(dead_code)]
-pub fn muted_rule() -> Div {
-    div().h(px(1.)).w_full().bg(c(theme::BORDER))
 }

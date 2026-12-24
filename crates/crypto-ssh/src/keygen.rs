@@ -1,8 +1,9 @@
 //! SSH key generation: CSPRNG hybrid PQC keys and BIP-39 deterministic recovery keys.
 
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::{Path, PathBuf};
+
+use aegispq_fs::{WriteOptions, write_atomic};
 
 use bip39::{Language, Mnemonic, WordCount};
 use rand_chacha::ChaCha20Rng;
@@ -174,7 +175,7 @@ pub fn generate_mnemonic() -> Result<Mnemonic, KeyError> {
 /// Validate a BIP-39 English mnemonic including its checksum.
 pub fn validate_mnemonic(phrase: &str) -> Result<Mnemonic, KeyError> {
     Mnemonic::parse_in_normalized(Language::English, phrase.trim())
-        .map_err(|e| KeyError::InvalidMnemonic(e.to_string()))
+        .map_err(|_| KeyError::InvalidMnemonic("invalid BIP-39 phrase".to_owned()))
 }
 
 /// Derive the 64-byte BIP-39 seed (PBKDF2-HMAC-SHA512, 2048 rounds).
@@ -264,9 +265,9 @@ pub fn derive_deterministic_key(
     hasher.update((algorithm.ssh_name().len() as u32).to_le_bytes());
     hasher.update(algorithm.ssh_name().as_bytes());
     hasher.update(index.to_le_bytes());
-    let derived: [u8; 32] = hasher.finalize().into();
+    let derived = Zeroizing::new(<[u8; 32]>::from(hasher.finalize()));
 
-    let mut rng = ChaCha20Rng::from_seed(derived);
+    let mut rng = ChaCha20Rng::from_seed(*derived);
     let private = generate_private_key(algorithm, comment, &mut rng)?;
     let mut key = finish_key(
         algorithm,
@@ -320,51 +321,32 @@ pub fn write_key_pair(
         }
     }
 
-    write_atomic(&private_path, key.private_key_openssh.as_bytes(), true)?;
+    write_atomic(
+        &private_path,
+        key.private_key_openssh.as_bytes(),
+        WriteOptions {
+            private: true,
+            overwrite,
+        },
+    )?;
     let mut public_line = key.public_key_openssh.clone();
     if !public_line.ends_with('\n') {
         public_line.push('\n');
     }
-    if let Err(err) = write_atomic(&public_path, public_line.as_bytes(), false) {
-        let _ = fs::remove_file(&private_path);
+    if let Err(err) = write_atomic(
+        &public_path,
+        public_line.as_bytes(),
+        WriteOptions {
+            private: false,
+            overwrite,
+        },
+    ) {
         return Err(err.into());
     }
     Ok(KeyPaths {
         private: private_path,
         public: public_path,
     })
-}
-
-fn write_atomic(path: &Path, bytes: &[u8], private: bool) -> std::io::Result<()> {
-    let tmp = path.with_extension(format!("aegispq-tmp-{}", std::process::id()));
-    let mut options = OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(if private { 0o600 } else { 0o644 });
-    }
-    let mut file = options.open(&tmp)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(
-            &tmp,
-            fs::Permissions::from_mode(if private { 0o600 } else { 0o644 }),
-        )?;
-    }
-    #[cfg(windows)]
-    let _ = private;
-    match fs::rename(&tmp, path) {
-        Ok(()) => Ok(()),
-        Err(err) => {
-            let _ = fs::remove_file(&tmp);
-            Err(err)
-        }
-    }
 }
 
 /// Best-effort zeroization of a plain string buffer.
@@ -413,6 +395,7 @@ mod tests {
     #[test]
     fn encrypts_private_key_with_passphrase() {
         let key = generate_random_key(KeyAlgorithm::Ed25519, "enc", Some("correct horse")).unwrap();
+        assert!(!format!("{key:?}").contains("OPENSSH PRIVATE KEY"));
         let parsed = PrivateKey::from_openssh(key.private_key_openssh.as_bytes()).unwrap();
         assert!(parsed.is_encrypted());
         assert!(parsed.decrypt("wrong").is_err());

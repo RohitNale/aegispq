@@ -4,6 +4,7 @@
 //! [`ssh-key`] crate: `ssh-mldsa44-ed25519` (ML-DSA-44 + Ed25519 composite,
 //! draft-ietf-sshm-composite-sigs) and `ssh-mldsa87-p384`. No C or OpenSSL
 //! linkage is required.
+#![forbid(unsafe_code)]
 
 pub mod audit;
 pub mod keygen;

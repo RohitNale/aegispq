@@ -1,13 +1,14 @@
 //! SSH key generator: hybrid PQC, approved stop-gaps, and BIP-39 deterministic keys.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, div, px};
+use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, div};
 
 use aegispq_crypto_ssh::{KeyAlgorithm, RiskClass};
 
 use crate::app::{AegisApp, InputTarget, View};
 use crate::theme::{self, *};
 use crate::ui;
+use crate::ui::px;
 
 fn algorithm_note(algo: KeyAlgorithm) -> &'static str {
     match algo {
@@ -32,26 +33,6 @@ fn algorithm_note(algo: KeyAlgorithm) -> &'static str {
     }
 }
 
-fn wrap_words(text: &str, max_chars: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    let mut current = String::new();
-    for word in text.split_whitespace() {
-        let next_len =
-            current.chars().count() + usize::from(!current.is_empty()) + word.chars().count();
-        if !current.is_empty() && next_len > max_chars {
-            lines.push(std::mem::take(&mut current));
-        }
-        if !current.is_empty() {
-            current.push(' ');
-        }
-        current.push_str(word);
-    }
-    if !current.is_empty() {
-        lines.push(current);
-    }
-    lines
-}
-
 fn phrase_box(app: &AegisApp, cx: &mut Context<AegisApp>) -> gpui::Stateful<Div> {
     let active = app.active_input == Some(InputTarget::MnemonicPhrase);
     let mut body = div().flex().flex_col().w_full().gap(px(1.));
@@ -60,8 +41,14 @@ fn phrase_box(app: &AegisApp, cx: &mut Context<AegisApp>) -> gpui::Stateful<Div>
             "Generate a 24-word phrase, or click “Use my own phrase” and type or paste one.",
         ));
     } else {
-        let lines = wrap_words(app.mnemonic_phrase_input.trim(), 58);
-        body = body.child(ui::mono_block(&lines, 12., TEXT));
+        body = body.child(
+            div()
+                .font_family(FONT_MONO)
+                .text_size(px(12.))
+                .line_height(px(18.6))
+                .text_color(c(TEXT))
+                .child(app.mnemonic_phrase_input.trim().to_owned()),
+        );
     }
     if active {
         body = body.child(
@@ -614,13 +601,16 @@ pub fn view(app: &AegisApp, cx: &mut Context<AegisApp>) -> AnyElement {
         .flex_col()
         .flex_1()
         .min_w(px(0.))
+        .overflow_hidden()
         .gap(px(14.))
         .child(form);
     let right = div()
         .flex()
         .flex_col()
         .flex_none()
-        .w(px(400.))
+        .w(px(320.))
+        .min_w(px(0.))
+        .overflow_hidden()
         .child(result_panel(app, cx));
 
     div()

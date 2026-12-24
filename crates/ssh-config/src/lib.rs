@@ -3,13 +3,15 @@
 //! Formatting, comments, unknown directives, and untouched host blocks are
 //! preserved byte-for-byte. Mutations only rewrite `IdentityFile` lines inside
 //! the explicitly selected host blocks.
+#![forbid(unsafe_code)]
 
 use std::fs;
-use std::io::Write;
+use std::io;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use aegispq_fs::{WriteOptions, write_atomic};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -255,31 +257,11 @@ impl SshConfig {
         } else {
             None
         };
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let tmp = path.with_extension(format!("aegispq-tmp-{}", std::process::id()));
-        {
-            let mut options = fs::OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                options.mode(0o600);
-            }
-            let mut file = options.open(&tmp)?;
-            file.write_all(self.render().as_bytes())?;
-            file.sync_all()?;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-        }
-        if let Err(err) = fs::rename(&tmp, path) {
-            let _ = fs::remove_file(&tmp);
-            return Err(err.into());
-        }
+        write_atomic(
+            path,
+            self.render().as_bytes(),
+            WriteOptions::PRIVATE_OVERWRITE,
+        )?;
         Ok(backup)
     }
 }
@@ -291,14 +273,41 @@ fn create_backup(path: &Path) -> Result<PathBuf, ConfigError> {
         .unwrap_or_else(|| "config".to_owned());
     let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    let mut candidate = dir.join(format!("{file_name}.aegispq-backup-{stamp}"));
-    let mut counter = 1u32;
-    while candidate.exists() {
-        candidate = dir.join(format!("{file_name}.aegispq-backup-{stamp}-{counter}"));
-        counter += 1;
+    let mut counter = 0u32;
+    let mut source = fs::File::open(path)?;
+    loop {
+        let suffix = if counter == 0 {
+            String::new()
+        } else {
+            format!("-{counter}")
+        };
+        let candidate = dir.join(format!("{file_name}.aegispq-backup-{stamp}{suffix}"));
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut backup = match options.open(&candidate) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                counter = counter.saturating_add(1);
+                continue;
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let result = (|| {
+            io::copy(&mut source, &mut backup)?;
+            backup.sync_all()?;
+            Ok::<_, io::Error>(())
+        })();
+        if let Err(error) = result {
+            let _ = fs::remove_file(&candidate);
+            return Err(error.into());
+        }
+        return Ok(candidate);
     }
-    fs::copy(path, &candidate)?;
-    Ok(candidate)
 }
 
 pub fn assert_no_control(value: &str) -> bool {

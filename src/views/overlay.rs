@@ -1,11 +1,12 @@
 //! Modal overlays: Ctrl/Cmd+K command palette and the migration result sheet.
 
 use gpui::prelude::*;
-use gpui::{ClickEvent, Context, Div, FontWeight, div, px, rgba};
+use gpui::{ClickEvent, Context, Div, FontWeight, div, img, rgba};
 
-use crate::app::{AegisApp, MigrateState};
+use crate::app::{AegisApp, COMMAND_K, MigrateState, UpdateStatus};
 use crate::theme::{self, *};
 use crate::ui;
+use crate::ui::px;
 
 fn key_hint(key: &'static str, label: &'static str) -> Div {
     div()
@@ -22,6 +23,11 @@ fn key_hint(key: &'static str, label: &'static str) -> Div {
 }
 
 fn backdrop() -> Div {
+    let overlay_bg = if theme::is_dark() {
+        0x04080dc4
+    } else {
+        0x0f172066
+    };
     div()
         .absolute()
         .top(px(0.))
@@ -31,7 +37,7 @@ fn backdrop() -> Div {
         .flex()
         .justify_center()
         .items_start()
-        .bg(rgba(0x04080dc4))
+        .bg(rgba(overlay_bg))
 }
 
 pub fn palette_overlay(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
@@ -163,7 +169,7 @@ pub fn palette_overlay(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
                 div()
                     .text_size(px(11.))
                     .text_color(c(TEXT_FAINT))
-                    .child("Ctrl K toggles"),
+                    .child(format!("{COMMAND_K} toggles")),
             ),
         );
 
@@ -181,6 +187,164 @@ pub fn palette_overlay(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
             .child(input_row)
             .child(list)
             .child(footer),
+    )
+}
+
+pub fn update_overlay(status: &UpdateStatus, cx: &mut Context<AegisApp>) -> Div {
+    let (title, message) = match status {
+        UpdateStatus::Checking => (
+            "Checking for updates",
+            "Contacting the official AegisPQ GitHub Releases API…",
+        ),
+        UpdateStatus::Complete(release) if release.update_available => (
+            "An update is available",
+            "A newer published release is available for download.",
+        ),
+        UpdateStatus::Complete(_) => (
+            "You're up to date",
+            "This installation matches the latest published release.",
+        ),
+        UpdateStatus::Failed(_) => ("Update check failed", "The release could not be checked."),
+    };
+    let mut panel = div()
+        .flex()
+        .flex_col()
+        .w(px(480.))
+        .gap(px(14.))
+        .p(px(20.))
+        .bg(c(SURFACE))
+        .border_1()
+        .border_color(c(BORDER_STRONG))
+        .rounded(px(8.))
+        .shadow_lg()
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .justify_between()
+                .gap(px(12.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .text_size(px(18.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(c(TEXT))
+                                .child(title),
+                        )
+                        .child(ui::hint(message)),
+                )
+                .child(theme::link_button(
+                    "update-close",
+                    "Close",
+                    TEXT_MUTED,
+                    false,
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.close_update_status(cx)),
+                )),
+        );
+
+    match status {
+        UpdateStatus::Checking => {
+            panel = panel.child(ui::notice_banner(
+                "No network request is made on startup; this check runs only after you ask for it.",
+                Tone::Info,
+            ));
+        }
+        UpdateStatus::Failed(error) => {
+            panel = panel.child(ui::notice_banner(error.clone(), Tone::Danger));
+        }
+        UpdateStatus::Complete(release) => {
+            let detail = format!(
+                "Installed v{} · latest v{}",
+                release.current_version, release.latest_version
+            );
+            let release_url = release.release_url.clone();
+            panel = panel
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(10.))
+                        .child(ui::notice_banner(
+                            detail,
+                            if release.update_available {
+                                Tone::Warning
+                            } else {
+                                Tone::Success
+                            },
+                        ))
+                        .child(theme::button(
+                            "update-release-link",
+                            "View release notes and downloads",
+                            theme::ButtonKind::Primary,
+                            false,
+                            cx.listener(move |_, _: &ClickEvent, _, cx| cx.open_url(&release_url)),
+                        )),
+                )
+                .child(ui::hint(
+                    "Downloads are opened on GitHub; AegisPQ does not download or install updates.",
+                ));
+            if let Some(checksums_url) = release.checksums_url.clone() {
+                panel = panel.child(theme::button(
+                    "update-checksums-link",
+                    "View published SHA256SUMS",
+                    theme::ButtonKind::Secondary,
+                    false,
+                    cx.listener(move |_, _: &ClickEvent, _, cx| cx.open_url(&checksums_url)),
+                ));
+            } else {
+                panel = panel.child(ui::hint(
+                    "This release does not publish a SHA256SUMS asset.",
+                ));
+            }
+        }
+    }
+
+    backdrop().pt(px(84.)).child(panel)
+}
+
+pub fn about_overlay(cx: &mut Context<AegisApp>) -> Div {
+    backdrop().pt(px(84.)).child(
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .w(px(420.))
+            .gap(px(12.))
+            .p(px(22.))
+            .bg(c(SURFACE))
+            .border_1()
+            .border_color(c(BORDER_STRONG))
+            .rounded(px(8.))
+            .shadow_lg()
+            .child(img(crate::assets::logo_image()).w(px(72.)).h(px(72.)))
+            .child(
+                div()
+                    .text_size(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(c(TEXT))
+                    .child("AegisPQ"),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .text_color(c(TEXT_MUTED))
+                    .child("Post-Quantum SSH Defense"),
+            )
+            .child(ui::hint(format!(
+                "Version {} · local-first desktop security",
+                env!("CARGO_PKG_VERSION")
+            )))
+            .child(theme::link_button(
+                "about-close",
+                "Close",
+                TEXT_MUTED,
+                false,
+                cx.listener(|this, _: &ClickEvent, _, cx| this.close_about(cx)),
+            )),
     )
 }
 

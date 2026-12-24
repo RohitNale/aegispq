@@ -2,16 +2,18 @@
 //! built-in password/passphrase generator.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, div, px};
+use gpui::{AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, div};
 
 use aegispq_vault::{
     EntryCategory, Vault, VaultEntry, crack_time_label, normalize_base32, password_strength,
     totp_code, totp_remaining_seconds,
 };
+use zeroize::Zeroizing;
 
 use crate::app::{AegisApp, GeneratorMode, InputTarget};
 use crate::theme::{self, *};
 use crate::ui;
+use crate::ui::px;
 
 const PASSWORD_LENGTHS: [usize; 5] = [16, 20, 24, 32, 40];
 const PASSPHRASE_WORDS: [usize; 5] = [4, 5, 6, 7, 8];
@@ -47,7 +49,9 @@ fn locked_view(app: &AegisApp, creating: bool, cx: &mut Context<AegisApp>) -> An
     let location = app.vault_path.display().to_string();
 
     let mut panel = theme::panel()
-        .w(px(468.))
+        .w_full()
+        .max_w(px(468.))
+        .overflow_hidden()
         .p(px(22.))
         .gap(px(14.))
         .child(section_label(if creating {
@@ -142,8 +146,7 @@ fn locked_view(app: &AegisApp, creating: bool, cx: &mut Context<AegisApp>) -> An
                 "vault-remember",
                 app.vault_remember,
                 cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.vault_remember = !this.vault_remember;
-                    cx.notify();
+                    this.toggle_vault_remember(cx);
                 }),
             ))
             .child(
@@ -230,7 +233,7 @@ fn generator_panel(app: &AegisApp, cx: &mut Context<AegisApp>) -> Div {
     let bits = app.gen_bits;
     let (strength_fg, strength_bg, strength_border) = strength_palette(bits);
     let strength = password_strength(bits);
-    let out_for_copy = app.gen_output.clone();
+    let out_for_copy = Zeroizing::new(app.gen_output.clone());
 
     let mut panel = theme::panel()
         .p(px(12.))
@@ -512,7 +515,7 @@ fn entry_editor(
     let totp_preview: AnyElement = if draft.totp_secret.trim().is_empty() {
         div().into_any_element()
     } else {
-        let normalized = normalize_base32(&draft.totp_secret);
+        let normalized = Zeroizing::new(normalize_base32(&draft.totp_secret));
         let now = AegisApp::now_unix();
         match totp_code(&normalized, now) {
             Ok(code) => {
@@ -675,23 +678,10 @@ fn entry_editor(
 }
 
 fn group_code(code: &str) -> String {
-    let chars: Vec<char> = code.chars().collect();
-    chars
-        .chunks(3)
-        .map(|c| c.iter().collect::<String>())
-        .collect::<Vec<_>>()
-        .join(" ")
+    ui::chunked(code, 3).join(" ")
 }
 
 // ── Entry viewer ─────────────────────────────────────────────────────────────
-
-fn small_link(
-    id: impl Into<gpui::ElementId>,
-    label: &'static str,
-    cx_click: impl Fn(&ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
-) -> impl IntoElement {
-    theme::link_button(id, label, TEXT_MUTED, false, cx_click)
-}
 
 fn entry_viewer(app: &AegisApp, entry: &VaultEntry, cx: &mut Context<AegisApp>) -> AnyElement {
     let confirming = app.confirm_delete.as_deref() == Some(entry.id.as_str());
@@ -818,9 +808,11 @@ fn entry_viewer(app: &AegisApp, entry: &VaultEntry, cx: &mut Context<AegisApp>) 
                     .items_center()
                     .justify_between()
                     .child(section_label("USERNAME"))
-                    .child(small_link(
+                    .child(theme::link_button(
                         "entry-copy-user",
                         "Copy",
+                        TEXT_MUTED,
+                        false,
                         cx.listener(move |this, _: &ClickEvent, _, cx| {
                             if !user_for_copy.is_empty() {
                                 this.copy_public(&user_for_copy, "username", cx);
@@ -841,7 +833,7 @@ fn entry_viewer(app: &AegisApp, entry: &VaultEntry, cx: &mut Context<AegisApp>) 
     );
 
     // Secret
-    let secret_for_copy = entry.secret.clone();
+    let secret_for_copy = Zeroizing::new(entry.secret.clone());
     let masked = "•".repeat(entry.secret.chars().count().min(40));
     body = body.child(
         div()
@@ -914,12 +906,12 @@ fn entry_viewer(app: &AegisApp, entry: &VaultEntry, cx: &mut Context<AegisApp>) 
 
     // TOTP
     if let Some(totp_secret) = entry.totp_secret.as_deref() {
-        let normalized = normalize_base32(totp_secret);
+        let normalized = Zeroizing::new(normalize_base32(totp_secret));
         let totp_block: AnyElement = match totp_code(&normalized, now) {
             Ok(code) => {
                 let remaining = totp_remaining_seconds(now);
                 let elapsed = 30u64.saturating_sub(remaining);
-                let code_for_copy = code.clone();
+                let code_for_copy = Zeroizing::new(code.clone());
                 div()
                     .flex()
                     .flex_col()
@@ -1010,9 +1002,11 @@ fn entry_viewer(app: &AegisApp, entry: &VaultEntry, cx: &mut Context<AegisApp>) 
                         .items_center()
                         .justify_between()
                         .child(section_label("URL"))
-                        .child(small_link(
+                        .child(theme::link_button(
                             "entry-copy-url",
                             "Copy",
+                            TEXT_MUTED,
+                            false,
                             cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.copy_public(&url_for_copy, "URL", cx);
                             }),
@@ -1020,6 +1014,8 @@ fn entry_viewer(app: &AegisApp, entry: &VaultEntry, cx: &mut Context<AegisApp>) 
                 )
                 .child(
                     div()
+                        .min_w(px(0.))
+                        .overflow_hidden()
                         .text_size(px(12.5))
                         .text_color(c(ACCENT))
                         .child(crate::app::truncate_middle(&entry.url, 72)),
@@ -1034,9 +1030,12 @@ fn entry_viewer(app: &AegisApp, entry: &VaultEntry, cx: &mut Context<AegisApp>) 
                 .flex_col()
                 .gap(px(4.))
                 .w_full()
+                .min_w(px(0.))
                 .child(section_label("NOTES"))
                 .child(
                     div()
+                        .min_w(px(0.))
+                        .overflow_hidden()
                         .text_size(px(12.5))
                         .line_height(px(18.))
                         .text_color(c(TEXT_MUTED))

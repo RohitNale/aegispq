@@ -20,7 +20,8 @@ ssh-key = { version = "0.7.1", features = [
     "getrandom",
     "rand_core",
 ] }
-bip39 = { version = "3.0", features = ["rand"] }
+aegispq-fs = { path = "../fs" }
+bip39 = { version = "3.0", features = ["rand", "zeroize"] }
 rand_chacha = "0.10"
 sha2 = { workspace = true }
 zeroize = { workspace = true }

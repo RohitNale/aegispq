@@ -1,7 +1,6 @@
 //! Application state and behavior for AegisPQ.
 
 use std::collections::HashMap;
-use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -21,9 +20,31 @@ use aegispq_vault::{
 };
 use gpui::prelude::*;
 use gpui::{App, ClipboardEntry, ClipboardItem, Context, FocusHandle, KeyDownEvent, Window};
-use zeroize::Zeroize;
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
-use crate::theme::StatusMessage;
+use crate::clipboard::ClipboardGuard;
+use crate::input::printable_char;
+use crate::preferences::{self, Preferences, default_vault_path, validate_file_path};
+use crate::theme::{Appearance, StatusMessage};
+
+pub use crate::input::InputTarget;
+pub use crate::migration::MigrateState;
+
+gpui::actions!(
+    application_menu,
+    [
+        MenuOpenPalette,
+        MenuCheckUpdates,
+        MenuZoomIn,
+        MenuZoomOut,
+        MenuResetZoom,
+        MenuCloseWindow,
+        MenuQuit,
+        MenuAppearanceLight,
+        MenuAppearanceDark,
+        MenuAppearanceSystem
+    ]
+);
 
 pub const CLIPBOARD_CLEAR_SECS: u64 = 30;
 pub const AUTO_LOCK_SECS: u64 = 300;
@@ -34,6 +55,7 @@ pub enum View {
     Keys,
     Vault,
     Hosts,
+    Settings,
 }
 
 impl View {
@@ -43,6 +65,7 @@ impl View {
             View::Keys => "SSH Keys",
             View::Vault => "Password & Secret Vault",
             View::Hosts => "SSH Hosts",
+            View::Settings => "Settings",
         }
     }
 
@@ -52,33 +75,36 @@ impl View {
             View::Keys => "Keys",
             View::Vault => "Vault",
             View::Hosts => "Hosts",
+            View::Settings => "Settings",
         }
     }
 }
 
-/// Every editable text field in the app. The root key handler routes typed
-/// characters to the active target; fields are plain Strings for simplicity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InputTarget {
-    Palette,
-    ScanDir,
-    KeyName,
-    KeyComment,
-    KeyPassphrase,
-    MnemonicPhrase,
-    MnemonicChallengeA,
-    MnemonicChallengeB,
-    VaultPassword,
-    VaultConfirm,
-    VaultSearch,
-    EntryTitle,
-    EntryUsername,
-    EntrySecret,
-    EntryTotp,
-    EntryUrl,
-    EntryNotes,
-    HostFilter,
-    HostIdentity,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettingsSection {
+    General,
+    Appearance,
+    Security,
+    #[default]
+    About,
+}
+
+impl SettingsSection {
+    pub const ALL: [SettingsSection; 4] = [
+        SettingsSection::General,
+        SettingsSection::Appearance,
+        SettingsSection::Security,
+        SettingsSection::About,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            SettingsSection::General => "General",
+            SettingsSection::Appearance => "Appearance",
+            SettingsSection::Security => "Security & privacy",
+            SettingsSection::About => "About & updates",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,9 +113,11 @@ pub enum GeneratorMode {
     Passphrase,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone, Zeroize, ZeroizeOnDrop)]
 pub struct EntryDraft {
+    #[zeroize(skip)]
     pub id: Option<String>,
+    #[zeroize(skip)]
     pub category: EntryCategory,
     pub title: String,
     pub username: String,
@@ -97,6 +125,7 @@ pub struct EntryDraft {
     pub totp_secret: String,
     pub url: String,
     pub notes: String,
+    #[zeroize(skip)]
     pub created_at: i64,
 }
 
@@ -130,36 +159,22 @@ impl EntryDraft {
     }
 }
 
-impl Drop for EntryDraft {
-    fn drop(&mut self) {
-        self.secret.zeroize();
-        self.totp_secret.zeroize();
-        self.notes.zeroize();
-    }
-}
-
-pub struct MigrateResult {
-    pub new_private_path: PathBuf,
-    pub new_public_path: PathBuf,
-    pub new_fingerprint: String,
-    pub new_public_key: String,
-    pub affected_hosts: Vec<usize>,
-}
-
-pub struct MigrateState {
-    pub record: KeyRecord,
-    pub result: Option<MigrateResult>,
-    pub error: Option<String>,
-    pub bound_message: Option<String>,
-    pub bound: bool,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PaletteAction {
+    OpenPalette,
+    CheckUpdates,
+    ZoomIn,
+    ZoomOut,
+    ResetZoom,
+    CloseWindow,
     GoAudit,
     GoKeys,
     GoVault,
     GoHosts,
+    GoSettings,
+    ThemeLight,
+    ThemeDark,
+    ThemeSystem,
     RescanKeys,
     ReloadConfig,
     NewKey,
@@ -173,26 +188,131 @@ pub struct PaletteItem {
     pub hint: &'static str,
 }
 
-const PALETTE_ITEMS: [PaletteItem; 9] = [
+#[cfg(target_os = "macos")]
+pub const COMMAND_K: &str = "Cmd+K";
+#[cfg(not(target_os = "macos"))]
+pub const COMMAND_K: &str = "Ctrl+K";
+
+#[cfg(target_os = "macos")]
+const COMMAND_1: &str = "Cmd+1";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_1: &str = "Ctrl+1";
+
+#[cfg(target_os = "macos")]
+const COMMAND_2: &str = "Cmd+2";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_2: &str = "Ctrl+2";
+
+#[cfg(target_os = "macos")]
+const COMMAND_3: &str = "Cmd+3";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_3: &str = "Ctrl+3";
+
+#[cfg(target_os = "macos")]
+const COMMAND_4: &str = "Cmd+4";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_4: &str = "Ctrl+4";
+
+#[cfg(target_os = "macos")]
+const COMMAND_L: &str = "Cmd+L";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_L: &str = "Ctrl+L";
+
+#[cfg(target_os = "macos")]
+const COMMAND_PLUS: &str = "Cmd+=";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_PLUS: &str = "Ctrl+= / Ctrl++";
+
+#[cfg(target_os = "macos")]
+const COMMAND_MINUS: &str = "Cmd+-";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_MINUS: &str = "Ctrl+-";
+
+#[cfg(target_os = "macos")]
+const COMMAND_ZERO: &str = "Cmd+0";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_ZERO: &str = "Ctrl+0";
+
+#[cfg(target_os = "macos")]
+const COMMAND_W: &str = "Cmd+W";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_W: &str = "Ctrl+W";
+
+#[cfg(target_os = "macos")]
+const COMMAND_Q: &str = "Cmd+Q";
+#[cfg(not(target_os = "macos"))]
+const COMMAND_Q: &str = "Ctrl+Q";
+
+pub const PALETTE_ITEMS: [PaletteItem; 19] = [
+    PaletteItem {
+        action: PaletteAction::OpenPalette,
+        label: "Command palette",
+        hint: COMMAND_K,
+    },
+    PaletteItem {
+        action: PaletteAction::CheckUpdates,
+        label: "Check for updates",
+        hint: "Network request",
+    },
+    PaletteItem {
+        action: PaletteAction::ZoomIn,
+        label: "Zoom in",
+        hint: COMMAND_PLUS,
+    },
+    PaletteItem {
+        action: PaletteAction::ZoomOut,
+        label: "Zoom out",
+        hint: COMMAND_MINUS,
+    },
+    PaletteItem {
+        action: PaletteAction::ResetZoom,
+        label: "Reset zoom",
+        hint: COMMAND_ZERO,
+    },
+    PaletteItem {
+        action: PaletteAction::CloseWindow,
+        label: "Close window",
+        hint: COMMAND_W,
+    },
     PaletteItem {
         action: PaletteAction::GoAudit,
         label: "Go to Security Audit",
-        hint: "Ctrl 1",
+        hint: COMMAND_1,
     },
     PaletteItem {
         action: PaletteAction::GoKeys,
         label: "Go to SSH Keys",
-        hint: "Ctrl 2",
+        hint: COMMAND_2,
     },
     PaletteItem {
         action: PaletteAction::GoVault,
         label: "Go to Password & Secret Vault",
-        hint: "Ctrl 3",
+        hint: COMMAND_3,
     },
     PaletteItem {
         action: PaletteAction::GoHosts,
         label: "Go to SSH Hosts",
-        hint: "Ctrl 4",
+        hint: COMMAND_4,
+    },
+    PaletteItem {
+        action: PaletteAction::GoSettings,
+        label: "Open Settings",
+        hint: "Preferences",
+    },
+    PaletteItem {
+        action: PaletteAction::ThemeLight,
+        label: "Appearance: Light",
+        hint: "Theme",
+    },
+    PaletteItem {
+        action: PaletteAction::ThemeDark,
+        label: "Appearance: Dark",
+        hint: "Theme",
+    },
+    PaletteItem {
+        action: PaletteAction::ThemeSystem,
+        label: "Appearance: System",
+        hint: "Follow OS",
     },
     PaletteItem {
         action: PaletteAction::NewKey,
@@ -212,18 +332,35 @@ const PALETTE_ITEMS: [PaletteItem; 9] = [
     PaletteItem {
         action: PaletteAction::LockVault,
         label: "Lock vault now",
-        hint: "Ctrl L",
+        hint: COMMAND_L,
     },
     PaletteItem {
         action: PaletteAction::Quit,
         label: "Quit AegisPQ",
-        hint: "Exit",
+        hint: COMMAND_Q,
     },
+];
+
+pub const MENU_ACTIONS: [PaletteAction; 7] = [
+    PaletteAction::OpenPalette,
+    PaletteAction::CheckUpdates,
+    PaletteAction::ZoomIn,
+    PaletteAction::ZoomOut,
+    PaletteAction::ResetZoom,
+    PaletteAction::CloseWindow,
+    PaletteAction::Quit,
 ];
 
 pub struct AegisApp {
     pub focus_handle: FocusHandle,
+    pub app_menu_focus_handle: FocusHandle,
     pub view: View,
+    pub sidebar_collapsed: bool,
+    pub settings_section: SettingsSection,
+    pub config_path_input: String,
+    pub config_path_error: Option<String>,
+    pub vault_path_input: String,
+    pub vault_path_error: Option<String>,
 
     // Audit
     pub audit: AuditReport,
@@ -289,14 +426,28 @@ pub struct AegisApp {
     pub palette_open: bool,
     pub palette_query: String,
     pub palette_selection: usize,
+    pub about_open: bool,
+    pub update_status: Option<UpdateStatus>,
+    pub zoom_percent: u16,
+    pub appearance: Appearance,
+    pub update_check_in_settings: bool,
 
     // Global input / status
     pub active_input: Option<InputTarget>,
     pub status: StatusMessage,
     pub last_activity: Instant,
-    pub clipboard_clear_at: Option<Instant>,
-    pub clipboard_hash: Option<u64>,
-    pub clipboard_label: String,
+    clipboard: ClipboardGuard,
+}
+
+#[derive(Debug, Clone)]
+pub enum UpdateStatus {
+    Checking,
+    Complete(crate::updates::ReleaseCheck),
+    Failed(String),
+}
+
+pub fn palette_item(action: PaletteAction) -> Option<&'static PaletteItem> {
+    PALETTE_ITEMS.iter().find(|item| item.action == action)
 }
 
 impl AegisApp {
@@ -304,7 +455,30 @@ impl AegisApp {
         let default_ssh = ssh_dir();
         let audit = scan_directory(&default_ssh);
         let scan_dir_input = default_ssh.display().to_string();
-        let config_path = default_config_path();
+        let (prefs, mut preference_error) = match preferences::load(&preferences::preferences_path())
+        {
+            Ok(prefs) => (prefs, None),
+            Err(error) => (Preferences::default(), Some(error)),
+        };
+        let zoom_percent = crate::ui::set_zoom_percent(prefs.zoom_percent);
+        let appearance = prefs.appearance;
+        let config_path = match prefs.config_path.as_ref() {
+            Some(saved) => {
+                match validate_file_path(&saved.display().to_string(), "SSH configuration", false) {
+                    Ok(path) => path,
+                    Err(error) => {
+                        if preference_error.is_none() {
+                            preference_error = Some(format!(
+                                "{error} Falling back to default SSH configuration path."
+                            ));
+                        }
+                        default_config_path()
+                    }
+                }
+            }
+            None => default_config_path(),
+        };
+        let config_path_input = config_path.display().to_string();
         let (ssh_config, host_load_error) = match SshConfig::load(&config_path) {
             Ok(cfg) => (cfg, None),
             Err(e) => (
@@ -312,7 +486,23 @@ impl AegisApp {
                 Some(format!("Could not read {}: {e}", config_path.display())),
             ),
         };
-        let vault_path = default_vault_path();
+        let vault_path = match prefs.vault_path.as_ref() {
+            Some(saved) => {
+                match validate_file_path(&saved.display().to_string(), "Encrypted vault", false) {
+                    Ok(path) => path,
+                    Err(error) => {
+                        if preference_error.is_none() {
+                            preference_error = Some(format!(
+                                "{error} Falling back to default encrypted vault path."
+                            ));
+                        }
+                        default_vault_path()
+                    }
+                }
+            }
+            None => default_vault_path(),
+        };
+        let vault_path_input = vault_path.display().to_string();
         let vault_exists = vault_path.exists();
         let user = std::env::var("USERNAME")
             .or_else(|_| std::env::var("USER"))
@@ -321,9 +511,23 @@ impl AegisApp {
             .or_else(|_| std::env::var("HOSTNAME"))
             .unwrap_or_else(|_| "host".to_owned());
 
+        let audit_total = audit.total();
+        let status_message = StatusMessage::info(format!(
+            "Offline audit complete — {} key{} in {}",
+            audit_total,
+            if audit_total == 1 { "" } else { "s" },
+            audit.scanned_dir.display()
+        ));
         let mut app = Self {
             focus_handle: cx.focus_handle(),
+            app_menu_focus_handle: cx.focus_handle(),
             view: View::Audit,
+            sidebar_collapsed: false,
+            settings_section: SettingsSection::default(),
+            config_path_input,
+            config_path_error: None,
+            vault_path_input,
+            vault_path_error: None,
             audit,
             scan_dir_input,
             audit_selected: None,
@@ -377,24 +581,19 @@ impl AegisApp {
             palette_open: false,
             palette_query: String::new(),
             palette_selection: 0,
+            about_open: false,
+            update_status: None,
+            zoom_percent,
+            appearance,
+            update_check_in_settings: false,
             active_input: None,
-            status: StatusMessage::info(format!(
-                "Scanned {} keys in {}",
-                app_placeholder_count(&default_ssh),
-                "~/.ssh"
-            )),
+            status: status_message,
             last_activity: Instant::now(),
-            clipboard_clear_at: None,
-            clipboard_hash: None,
-            clipboard_label: String::new(),
+            clipboard: ClipboardGuard::default(),
         };
-        // Accurate initial status + generator output.
-        app.status = StatusMessage::info(format!(
-            "Offline audit complete — {} key{} in {}",
-            app.audit.total(),
-            if app.audit.total() == 1 { "" } else { "s" },
-            app.audit.scanned_dir.display()
-        ));
+        if let Some(error) = preference_error {
+            app.status = StatusMessage::warning(error);
+        }
         app.regenerate_generator();
 
         // 1-second housekeeping loop: TOTP refresh, clipboard auto-clear, idle auto-lock.
@@ -430,21 +629,17 @@ impl AegisApp {
             cx.notify();
             return;
         }
-        if let Some(expiry) = self.clipboard_clear_at
-            && now >= expiry
-        {
+        if self.clipboard.is_expired(now) {
             self.clear_clipboard_if_ours(cx);
             self.status = StatusMessage::info("Clipboard cleared automatically.");
         }
-        if self.vault.is_some() || self.clipboard_clear_at.is_some() {
+        if self.vault.is_some() || self.clipboard.is_armed() {
             cx.notify();
         }
     }
 
     pub fn clipboard_seconds_left(&self) -> Option<u64> {
-        let expiry = self.clipboard_clear_at?;
-        let remaining = expiry.saturating_duration_since(Instant::now());
-        Some((remaining.as_millis() as u64).div_ceil(1000))
+        self.clipboard.seconds_left()
     }
 
     fn copy_to_clipboard(
@@ -456,13 +651,9 @@ impl AegisApp {
     ) {
         cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
         if clear_after {
-            self.clipboard_clear_at =
-                Some(Instant::now() + Duration::from_secs(CLIPBOARD_CLEAR_SECS));
-            self.clipboard_hash = Some(hash_text(text));
-            self.clipboard_label = label.to_owned();
             let secs = self
-                .clipboard_seconds_left()
-                .unwrap_or(CLIPBOARD_CLEAR_SECS);
+                .clipboard
+                .arm(text, label, Duration::from_secs(CLIPBOARD_CLEAR_SECS));
             self.status =
                 StatusMessage::success(format!("Copied {label}. Clipboard clears in {secs}s."));
         } else {
@@ -473,22 +664,17 @@ impl AegisApp {
     }
 
     fn clear_clipboard_if_ours(&mut self, cx: &mut Context<Self>) {
-        let ours = self
-            .clipboard_hash
-            .and_then(|expected| {
-                cx.read_from_clipboard()
-                    .and_then(|item| match item.entries.first() {
-                        Some(ClipboardEntry::String(s)) => Some(hash_text(&s.text) == expected),
-                        _ => None,
-                    })
+        let ours = cx
+            .read_from_clipboard()
+            .and_then(|item| match item.entries.first() {
+                Some(ClipboardEntry::String(s)) => Some(self.clipboard.matches(&s.text)),
+                _ => None,
             })
             .unwrap_or(false);
         if ours {
             cx.write_to_clipboard(ClipboardItem::new_string(String::new()));
         }
-        self.clipboard_clear_at = None;
-        self.clipboard_hash = None;
-        self.clipboard_label.clear();
+        self.clipboard.clear();
     }
 
     pub fn copy_public(&mut self, text: &str, label: &str, cx: &mut Context<Self>) {
@@ -505,6 +691,14 @@ impl AegisApp {
             self.active_input = None;
             self.palette_open = false;
             self.confirm_delete = None;
+            if self.view == View::Settings
+                && view != View::Settings
+                && self.update_check_in_settings
+                && !matches!(self.update_status, Some(UpdateStatus::Checking))
+            {
+                self.update_status = None;
+                self.update_check_in_settings = false;
+            }
             self.view = view;
             if view == View::Hosts {
                 self.reload_hosts_internal();
@@ -512,6 +706,16 @@ impl AegisApp {
         }
         self.last_activity = Instant::now();
         self.view = view;
+        cx.notify();
+    }
+
+    pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_collapsed = !self.sidebar_collapsed;
+        cx.notify();
+    }
+
+    pub fn set_settings_section(&mut self, section: SettingsSection, cx: &mut Context<Self>) {
+        self.settings_section = section;
         cx.notify();
     }
 
@@ -554,12 +758,29 @@ impl AegisApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.close_palette(cx);
+        if self.palette_open {
+            self.close_palette(cx);
+        }
         match action {
+            PaletteAction::OpenPalette => self.open_palette(window, cx),
+            PaletteAction::CheckUpdates => self.check_for_updates(cx),
+            PaletteAction::ZoomIn => self.adjust_zoom(10, cx),
+            PaletteAction::ZoomOut => self.adjust_zoom(-10, cx),
+            PaletteAction::ResetZoom => self.set_zoom(100, cx),
+            PaletteAction::CloseWindow => {
+                if cx.windows().len() <= 1 {
+                    self.prepare_for_exit(cx);
+                }
+                window.remove_window();
+            }
             PaletteAction::GoAudit => self.switch_view(View::Audit, cx),
             PaletteAction::GoKeys => self.switch_view(View::Keys, cx),
             PaletteAction::GoVault => self.switch_view(View::Vault, cx),
             PaletteAction::GoHosts => self.switch_view(View::Hosts, cx),
+            PaletteAction::GoSettings => self.switch_view(View::Settings, cx),
+            PaletteAction::ThemeLight => self.set_appearance(Appearance::Light, Some(window), cx),
+            PaletteAction::ThemeDark => self.set_appearance(Appearance::Dark, Some(window), cx),
+            PaletteAction::ThemeSystem => self.set_appearance(Appearance::System, Some(window), cx),
             PaletteAction::NewKey => {
                 self.switch_view(View::Keys, cx);
                 self.set_key_algorithm(0, cx);
@@ -571,7 +792,294 @@ impl AegisApp {
                 cx.notify();
             }
             PaletteAction::LockVault => self.lock_vault(cx),
-            PaletteAction::Quit => cx.quit(),
+            PaletteAction::Quit => {
+                self.prepare_for_exit(cx);
+                cx.quit();
+            }
+        }
+    }
+
+    pub fn close_about(&mut self, cx: &mut Context<Self>) {
+        self.about_open = false;
+        cx.notify();
+    }
+
+    pub fn close_update_status(&mut self, cx: &mut Context<Self>) {
+        self.update_status = None;
+        cx.notify();
+    }
+
+    pub(crate) fn check_for_updates(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.update_status, Some(UpdateStatus::Checking)) {
+            return;
+        }
+        let requested_in_settings = self.view == View::Settings;
+        self.update_check_in_settings = requested_in_settings;
+        self.update_status = Some(UpdateStatus::Checking);
+        self.status = StatusMessage::info("Checking the GitHub release page…");
+        cx.notify();
+
+        cx.spawn(async move |this, cx| {
+            let result = crate::updates::check_latest_release().await;
+            let _ = this.update(cx, |this, cx| {
+                if requested_in_settings && this.view != View::Settings {
+                    this.update_status = None;
+                    this.update_check_in_settings = false;
+                    cx.notify();
+                    return;
+                }
+                match result {
+                    Ok(release) => {
+                        this.status = if release.update_available {
+                            StatusMessage::success(format!(
+                                "AegisPQ v{} is available.",
+                                release.latest_version
+                            ))
+                        } else {
+                            StatusMessage::success(format!(
+                                "AegisPQ v{} is up to date.",
+                                release.current_version
+                            ))
+                        };
+                        this.update_status = Some(UpdateStatus::Complete(release));
+                    }
+                    Err(error) => {
+                        this.status =
+                            StatusMessage::danger(format!("Update check failed: {error}"));
+                        this.update_status = Some(UpdateStatus::Failed(error));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn adjust_zoom(&mut self, delta: i16, cx: &mut Context<Self>) {
+        let percent = (i16::try_from(self.zoom_percent).unwrap_or(100) + delta).clamp(80, 160);
+        self.set_zoom(percent as u16, cx);
+    }
+
+    fn persist_preferences(&mut self, ok_status: StatusMessage, err_prefix: String) {
+        let prefs = preferences::snapshot(
+            self.zoom_percent,
+            self.appearance,
+            &self.config_path,
+            &self.vault_path,
+        );
+        self.status = match preferences::save(&preferences::preferences_path(), &prefs) {
+            Ok(()) => ok_status,
+            Err(error) => StatusMessage::danger(format!("{err_prefix}: {error}")),
+        };
+    }
+
+    pub(crate) fn set_zoom(&mut self, percent: u16, cx: &mut Context<Self>) {
+        self.zoom_percent = crate::theme::set_zoom_percent(percent);
+        self.persist_preferences(
+            StatusMessage::info(format!("Zoom set to {}%.", self.zoom_percent)),
+            format!(
+                "Zoom changed to {}% but could not be saved",
+                self.zoom_percent
+            ),
+        );
+        cx.notify();
+    }
+
+    pub fn set_appearance(
+        &mut self,
+        appearance: Appearance,
+        window: Option<&Window>,
+        cx: &mut Context<Self>,
+    ) {
+        self.appearance = appearance;
+        crate::theme::apply_appearance(appearance, window, cx);
+        self.persist_preferences(
+            StatusMessage::info(format!("Appearance set to {}.", appearance.label())),
+            format!(
+                "Appearance changed to {} but could not be saved",
+                appearance.label()
+            ),
+        );
+        cx.notify();
+    }
+
+    pub fn save_config_path(&mut self, cx: &mut Context<Self>) {
+        match validate_file_path(&self.config_path_input, "SSH configuration", true) {
+            Ok(path) => {
+                self.active_input = None;
+                self.apply_config_path(path, false, cx);
+            }
+            Err(error) => {
+                self.config_path_error = Some(error.clone());
+                self.status = StatusMessage::danger(error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn reset_config_path(&mut self, cx: &mut Context<Self>) {
+        self.active_input = None;
+        self.apply_config_path(default_config_path(), true, cx);
+    }
+
+    pub fn browse_config_path(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Select".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await
+                && let Some(path) = paths.into_iter().next()
+            {
+                let _ = this.update(cx, |this, cx| {
+                    this.config_path_input = path.display().to_string();
+                    this.config_path_error = None;
+                    this.save_config_path(cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn apply_config_path(&mut self, new_path: PathBuf, is_reset: bool, cx: &mut Context<Self>) {
+        self.config_path = new_path;
+        self.config_path_input = self.config_path.display().to_string();
+        self.config_path_error = None;
+        self.reload_hosts_internal();
+        let prefix = if is_reset {
+            "SSH configuration reset to default:"
+        } else {
+            "SSH configuration path set to"
+        };
+        let display = self.config_path.display().to_string();
+        self.persist_preferences(
+            StatusMessage::success(format!("{prefix} {display}")),
+            format!("SSH configuration changed to {display} but could not be saved"),
+        );
+        cx.notify();
+    }
+
+    pub fn save_vault_path(&mut self, cx: &mut Context<Self>) {
+        match validate_file_path(&self.vault_path_input, "Encrypted vault", true) {
+            Ok(path) => {
+                self.active_input = None;
+                self.apply_vault_path(path, false, cx);
+            }
+            Err(error) => {
+                self.vault_path_error = Some(error.clone());
+                self.status = StatusMessage::danger(error);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn reset_vault_path(&mut self, cx: &mut Context<Self>) {
+        self.active_input = None;
+        self.apply_vault_path(default_vault_path(), true, cx);
+    }
+
+    pub fn browse_vault_path(&mut self, cx: &mut Context<Self>) {
+        let dir = self
+            .vault_path
+            .parent()
+            .filter(|p| p.exists())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(ssh_dir);
+        let suggested = self
+            .vault_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(str::to_owned);
+        let rx = cx.prompt_for_new_path(&dir, suggested.as_deref());
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(path))) = rx.await {
+                let _ = this.update(cx, |this, cx| {
+                    this.vault_path_input = path.display().to_string();
+                    this.vault_path_error = None;
+                    this.save_vault_path(cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn apply_vault_path(&mut self, new_path: PathBuf, is_reset: bool, cx: &mut Context<Self>) {
+        if self.vault.is_some() {
+            self.lock_vault(cx);
+        } else {
+            self.reset_vault_ui_state();
+        }
+        self.vault_path = new_path;
+        self.vault_path_input = self.vault_path.display().to_string();
+        self.vault_path_error = None;
+        self.refresh_vault_exists();
+        let state_note = if self.vault_exists {
+            "existing vault found"
+        } else {
+            "no vault file yet — one can be created there"
+        };
+        let prefix = if is_reset {
+            "Encrypted vault reset to default:"
+        } else {
+            "Encrypted vault path set to"
+        };
+        let display = self.vault_path.display().to_string();
+        self.persist_preferences(
+            StatusMessage::success(format!("{prefix} {display} ({state_note}).")),
+            format!("Encrypted vault changed to {display} but could not be saved"),
+        );
+        cx.notify();
+    }
+
+    pub fn sync_system_appearance(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.appearance == Appearance::System {
+            crate::theme::apply_appearance(Appearance::System, Some(window), cx);
+            cx.notify();
+        }
+    }
+
+    fn reset_vault_ui_state(&mut self) {
+        self.entry_draft = None;
+        self.vault_selected = None;
+        self.confirm_delete = None;
+        self.entry_show_secret = false;
+        self.vault_search.zeroize();
+        self.vault_category = None;
+        self.vault_password.zeroize();
+        self.vault_confirm.zeroize();
+        self.gen_output.zeroize();
+        self.gen_bits = 0.0;
+        self.vault_error = None;
+    }
+
+    fn wipe_ephemeral_secrets(&mut self) {
+        if let Some(vault) = self.vault.as_mut() {
+            vault.lock();
+        }
+        self.key_passphrase.zeroize();
+        self.vault_password.zeroize();
+        self.vault_confirm.zeroize();
+        self.mnemonic_phrase_input.zeroize();
+        self.mnemonic_challenge_a.zeroize();
+        self.mnemonic_challenge_b.zeroize();
+        self.gen_output.zeroize();
+        self.vault_search.zeroize();
+    }
+
+    pub(crate) fn prepare_for_exit(&mut self, cx: &mut Context<Self>) {
+        self.lock_vault(cx);
+        self.wipe_ephemeral_secrets();
+        self.palette_query.zeroize();
+        self.generated = None;
+        self.mnemonic_generated = false;
+        self.mnemonic_verified = false;
+        self.active_input = None;
+        self.about_open = false;
+        self.update_status = None;
+        if self.clipboard.has_secret() {
+            self.clear_clipboard_if_ours(cx);
         }
     }
 
@@ -596,6 +1104,24 @@ impl AegisApp {
                 self.open_palette(window, cx);
             }
             return;
+        }
+        if (alt && key.eq_ignore_ascii_case("m")) || key.eq_ignore_ascii_case("f10") {
+            window.focus(&self.app_menu_focus_handle, cx);
+            return;
+        }
+        if cmd {
+            let action = match key {
+                "=" | "+" => Some(PaletteAction::ZoomIn),
+                "-" => Some(PaletteAction::ZoomOut),
+                "0" => Some(PaletteAction::ResetZoom),
+                "w" | "W" => Some(PaletteAction::CloseWindow),
+                "q" | "Q" => Some(PaletteAction::Quit),
+                _ => None,
+            };
+            if let Some(action) = action {
+                self.execute_palette(action, window, cx);
+                return;
+            }
         }
         if cmd && !ks.modifiers.shift {
             match key {
@@ -692,6 +1218,18 @@ impl AegisApp {
             return;
         }
 
+        if self.update_status.is_some() {
+            if key == "escape" {
+                self.close_update_status(cx);
+            }
+            return;
+        }
+        if self.about_open {
+            if key == "escape" {
+                self.close_about(cx);
+            }
+            return;
+        }
         if key == "escape" {
             if self.confirm_delete.is_some() {
                 self.confirm_delete = None;
@@ -748,12 +1286,7 @@ impl AegisApp {
             InputTarget::MnemonicChallengeA | InputTarget::MnemonicChallengeB => {
                 self.refresh_mnemonic_verification();
             }
-            InputTarget::EntryTotp
-            | InputTarget::EntryTitle
-            | InputTarget::EntryUsername
-            | InputTarget::EntrySecret
-            | InputTarget::EntryUrl
-            | InputTarget::EntryNotes => {
+            _ if target.is_entry_field() => {
                 if self.entry_is_editing() {
                     // Any edit clears a pending delete confirmation.
                     self.confirm_delete = None;
@@ -761,6 +1294,12 @@ impl AegisApp {
             }
             InputTarget::VaultPassword | InputTarget::VaultConfirm => {
                 self.vault_error = None;
+            }
+            InputTarget::SettingsConfigPath => {
+                self.config_path_error = None;
+            }
+            InputTarget::SettingsVaultPath => {
+                self.vault_path_error = None;
             }
             InputTarget::MnemonicPhrase => {
                 // Typing into a generated phrase switches to manual-phrase mode;
@@ -797,6 +1336,8 @@ impl AegisApp {
                 self.active_input = None;
                 self.rescan(cx);
             }
+            InputTarget::SettingsConfigPath => self.save_config_path(cx),
+            InputTarget::SettingsVaultPath => self.save_vault_path(cx),
             InputTarget::Palette => self.on_palette_submit(window, cx),
             InputTarget::MnemonicPhrase => {
                 if self.mnemonic_generated {
@@ -862,6 +1403,8 @@ impl AegisApp {
             InputTarget::EntryNotes => self.entry_draft.as_mut().map(|d| &mut d.notes),
             InputTarget::HostFilter => Some(&mut self.host_filter),
             InputTarget::HostIdentity => Some(&mut self.host_identity),
+            InputTarget::SettingsConfigPath => Some(&mut self.config_path_input),
+            InputTarget::SettingsVaultPath => Some(&mut self.vault_path_input),
         }
     }
 
@@ -950,8 +1493,8 @@ impl AegisApp {
     pub fn generate_recovery_phrase(&mut self, cx: &mut Context<Self>) {
         match generate_mnemonic() {
             Ok(mnemonic) => {
-                let phrase = mnemonic.to_string();
-                self.mnemonic_phrase_input = phrase;
+                let mut phrase = zeroize::Zeroizing::new(mnemonic.to_string());
+                self.mnemonic_phrase_input = std::mem::take(&mut phrase);
                 self.mnemonic_generated = true;
                 self.mnemonic_challenge_a.clear();
                 self.mnemonic_challenge_b.clear();
@@ -1007,7 +1550,7 @@ impl AegisApp {
         } else {
             Some(zeroize::Zeroizing::new(self.key_passphrase.clone()))
         };
-        let phrase = self.mnemonic_phrase_input.trim().to_owned();
+        let phrase = zeroize::Zeroizing::new(self.mnemonic_phrase_input.trim().to_owned());
         if use_mnemonic {
             if phrase.is_empty() {
                 self.key_error =
@@ -1015,7 +1558,7 @@ impl AegisApp {
                 cx.notify();
                 return;
             }
-            if self.mnemonic_generated && phrase == self.mnemonic_phrase_input.trim() {
+            if self.mnemonic_generated && phrase.as_str() == self.mnemonic_phrase_input.trim() {
                 self.refresh_mnemonic_verification();
                 if !self.mnemonic_verified {
                     self.key_error = Some(
@@ -1024,7 +1567,7 @@ impl AegisApp {
                     cx.notify();
                     return;
                 }
-            } else if let Err(e) = validate_mnemonic(&phrase) {
+            } else if let Err(e) = validate_mnemonic(phrase.as_str()) {
                 self.key_error = Some(format!("Recovery phrase is invalid: {e}"));
                 cx.notify();
                 return;
@@ -1037,7 +1580,7 @@ impl AegisApp {
         self.last_activity = Instant::now();
         cx.notify();
 
-        let phrase_zeroized = zeroize::Zeroizing::new(phrase);
+        let phrase_zeroized = phrase;
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -1222,7 +1765,7 @@ impl AegisApp {
         self.vault_error = None;
         self.vault_password.zeroize();
         self.vault_confirm.zeroize();
-        self.vault_search.clear();
+        self.vault_search.zeroize();
         self.vault_category = None;
         self.active_input = None;
         self.regenerate_generator();
@@ -1260,23 +1803,21 @@ impl AegisApp {
         }
     }
 
+    pub fn toggle_vault_remember(&mut self, cx: &mut Context<Self>) {
+        self.vault_remember = !self.vault_remember;
+        cx.notify();
+    }
+
     pub fn lock_vault(&mut self, cx: &mut Context<Self>) {
-        if self.clipboard_clear_at.is_some() {
+        if self.clipboard.is_armed() {
             self.clear_clipboard_if_ours(cx);
         }
+        if let Some(vault) = self.vault.as_mut() {
+            vault.lock();
+        }
         self.vault = None;
-        self.entry_draft = None;
-        self.vault_selected = None;
-        self.confirm_delete = None;
-        self.entry_show_secret = false;
-        self.vault_search.clear();
-        self.vault_category = None;
-        self.vault_password.zeroize();
-        self.vault_confirm.zeroize();
-        self.gen_output.zeroize();
-        self.gen_bits = 0.0;
+        self.reset_vault_ui_state();
         self.active_input = None;
-        self.vault_error = None;
         self.refresh_vault_exists();
         self.status =
             StatusMessage::info("Vault locked. Decrypted secrets were wiped from memory.");
@@ -1399,7 +1940,7 @@ impl AegisApp {
                 cx.notify();
                 return;
             }
-            Some(normalized)
+            Some(normalized.to_string())
         };
         entry.url = draft.url.trim().to_owned();
         entry.notes = draft.notes.clone();
@@ -1720,70 +2261,8 @@ impl AegisApp {
         }
         let record = state.record.clone();
         let target_dir = ssh_dir();
-        let stem_source = if record.path.extension().and_then(|e| e.to_str()) == Some("pub") {
-            record.path.file_stem()
-        } else {
-            record.path.file_name()
-        }
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "id_key".to_owned());
-        let mut clean: String = stem_source
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.') {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        if clean.is_empty() || clean.starts_with('.') {
-            clean = format!("id_{clean}");
-        }
-        let mut name = format!("{clean}_pqc");
-        let mut counter = 2;
-        while target_dir.join(&name).exists() || target_dir.join(format!("{name}.pub")).exists() {
-            name = format!("{clean}_pqc_{counter}");
-            counter += 1;
-        }
-        let comment = if record.comment.trim().is_empty() {
-            "aegispq-pqc"
-        } else {
-            record.comment.trim()
-        };
-        match generate_random_key(KeyAlgorithm::MlDsa44Ed25519, comment, None).and_then(|key| {
-            let paths = write_key_pair(&target_dir, &name, &key, false)?;
-            Ok((key, paths))
-        }) {
-            Ok((key, paths)) => {
-                let mut old_private = record.path.clone();
-                if old_private.extension().and_then(|e| e.to_str()) == Some("pub") {
-                    old_private.set_extension("");
-                }
-                let affected = self
-                    .ssh_config
-                    .hosts()
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, host)| {
-                        host.identity_files.iter().any(|id| {
-                            let expanded = expand_tilde(id);
-                            expanded == old_private
-                                || expanded == record.path
-                                || (old_private.parent() == Some(target_dir.as_path())
-                                    && expanded.parent() == Some(target_dir.as_path())
-                                    && expanded.file_name() == old_private.file_name())
-                        })
-                    })
-                    .map(|(i, _)| i)
-                    .collect();
-                let result = MigrateResult {
-                    new_private_path: paths.private,
-                    new_public_path: paths.public,
-                    new_fingerprint: key.fingerprint.clone(),
-                    new_public_key: key.public_key_openssh.clone(),
-                    affected_hosts: affected,
-                };
+        match crate::migration::generate_replacement(&record, &target_dir, &self.ssh_config) {
+            Ok(result) => {
                 if let Some(state) = self.migrate.as_mut() {
                     state.result = Some(result);
                     state.error = None;
@@ -1811,11 +2290,13 @@ impl AegisApp {
             return;
         }
         let indices = result.affected_hosts.clone();
-        let identity = result.new_private_path.display().to_string();
-        let outcome = self
-            .ssh_config
-            .set_identity_file(&indices, &identity)
-            .and_then(|_| self.ssh_config.save_with_backup(&self.config_path));
+        let new_private_path = result.new_private_path.clone();
+        let outcome = crate::migration::bind_hosts(
+            &mut self.ssh_config,
+            &self.config_path,
+            &indices,
+            &new_private_path,
+        );
         match outcome {
             Ok(backup) => {
                 self.reload_hosts_internal();
@@ -1877,31 +2358,10 @@ impl AegisApp {
     }
 }
 
-/// Helper used only before the real audit report is moved into the app.
-fn app_placeholder_count(dir: &Path) -> usize {
-    scan_directory(dir).total()
-}
-
-fn hash_text(text: &str) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut hasher);
-    hasher.finish()
-}
-
-fn printable_char(ks: &gpui::Keystroke) -> Option<char> {
-    if let Some(text) = ks.key_char.as_ref() {
-        let mut chars = text.chars();
-        if let Some(ch) = chars.next()
-            && chars.next().is_none()
-            && !ch.is_control()
-        {
-            return Some(ch);
-        }
-    }
-    if ks.key == "space" {
-        return Some(' ');
-    }
-    None
+pub fn initial_appearance() -> Appearance {
+    preferences::load(&preferences::preferences_path())
+        .map(|p| p.appearance)
+        .unwrap_or_default()
 }
 
 pub fn short_fingerprint(fingerprint: &str) -> String {
@@ -1929,66 +2389,9 @@ pub fn truncate_middle(text: &str, max_chars: usize) -> String {
     format!("{head}…{tail}")
 }
 
-/// Default per-user vault location.
-pub fn default_vault_path() -> PathBuf {
-    #[cfg(target_os = "windows")]
-    if let Some(appdata) = std::env::var_os("APPDATA")
-        && !appdata.is_empty()
-    {
-        return PathBuf::from(appdata).join("AegisPQ").join("vault.aegis");
-    }
-    #[cfg(target_os = "macos")]
-    if let Some(home) = std::env::var_os("HOME") {
-        return PathBuf::from(home)
-            .join("Library")
-            .join("Application Support")
-            .join("AegisPQ")
-            .join("vault.aegis");
-    }
-    #[cfg(all(unix, not(target_os = "macos")))]
-    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME") {
-        if !xdg.is_empty() {
-            return PathBuf::from(xdg).join("aegispq").join("vault.aegis");
-        }
-    }
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    home.join(".aegispq").join("vault.aegis")
-}
-
-impl InputTarget {
-    fn next(self) -> Option<InputTarget> {
-        match self {
-            InputTarget::KeyName => Some(InputTarget::KeyComment),
-            InputTarget::KeyComment => Some(InputTarget::KeyPassphrase),
-            InputTarget::KeyPassphrase => Some(InputTarget::KeyName),
-            InputTarget::MnemonicPhrase
-            | InputTarget::MnemonicChallengeA
-            | InputTarget::MnemonicChallengeB => Some(InputTarget::MnemonicPhrase),
-            InputTarget::VaultPassword => Some(InputTarget::VaultConfirm),
-            InputTarget::VaultConfirm => Some(InputTarget::VaultPassword),
-            InputTarget::EntryTitle => Some(InputTarget::EntryUsername),
-            InputTarget::EntryUsername => Some(InputTarget::EntrySecret),
-            InputTarget::EntrySecret => Some(InputTarget::EntryTotp),
-            InputTarget::EntryTotp => Some(InputTarget::EntryUrl),
-            InputTarget::EntryUrl => Some(InputTarget::EntryNotes),
-            InputTarget::EntryNotes => Some(InputTarget::EntryTitle),
-            _ => None,
-        }
-    }
-}
-
 impl Drop for AegisApp {
     fn drop(&mut self) {
-        self.key_passphrase.zeroize();
-        self.vault_password.zeroize();
-        self.vault_confirm.zeroize();
-        self.mnemonic_phrase_input.zeroize();
-        self.mnemonic_challenge_a.zeroize();
-        self.mnemonic_challenge_b.zeroize();
-        self.gen_output.zeroize();
+        self.wipe_ephemeral_secrets();
     }
 }
 
@@ -2020,6 +2423,27 @@ mod tests {
             .collect();
         assert!(items.iter().any(|i| i.action == PaletteAction::GoVault));
         assert!(items.iter().any(|i| i.action == PaletteAction::LockVault));
+
+        assert!(
+            PALETTE_ITEMS
+                .iter()
+                .any(|item| item.action == PaletteAction::GoSettings)
+        );
+    }
+
+    #[test]
+    fn application_menu_actions_are_in_the_command_palette() {
+        for action in [
+            PaletteAction::OpenPalette,
+            PaletteAction::CheckUpdates,
+            PaletteAction::ZoomIn,
+            PaletteAction::ZoomOut,
+            PaletteAction::ResetZoom,
+            PaletteAction::CloseWindow,
+            PaletteAction::Quit,
+        ] {
+            assert!(PALETTE_ITEMS.iter().any(|item| item.action == action));
+        }
     }
 
     #[test]
@@ -2039,5 +2463,49 @@ mod tests {
     fn default_vault_path_ends_with_vault_file() {
         let p = default_vault_path();
         assert_eq!(p.file_name().unwrap(), "vault.aegis");
+    }
+
+    #[test]
+    fn validate_file_path_rejects_invalid_and_accepts_valid() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir_str = tmp.path().display().to_string();
+
+        assert!(validate_file_path("", "Vault", false).is_err());
+        assert!(validate_file_path("   ", "Vault", false).is_err());
+        assert!(validate_file_path(&dir_str, "Vault", false).is_err());
+
+        let nested = tmp.path().join("missing").join("vault.aegis");
+        assert!(validate_file_path(&nested.display().to_string(), "Vault", false).is_err());
+
+        let created = validate_file_path(&nested.display().to_string(), "Vault", true).unwrap();
+        assert_eq!(created, nested);
+        assert!(nested.parent().unwrap().is_dir());
+
+        let file_as_parent = nested.clone();
+        std::fs::write(&file_as_parent, b"x").unwrap();
+        let under_file = file_as_parent.join("child.aegis");
+        assert!(validate_file_path(&under_file.display().to_string(), "Vault", true).is_err());
+    }
+
+    #[test]
+    fn preferences_round_trip_and_omit_none_paths() {
+        let legacy: Preferences =
+            serde_json::from_str(r#"{"zoom_percent":120,"appearance":"dark"}"#).unwrap();
+        assert_eq!(legacy.zoom_percent, 120);
+        assert!(legacy.config_path.is_none());
+        assert!(legacy.vault_path.is_none());
+        let json = serde_json::to_string(&legacy).unwrap();
+        assert!(!json.contains("config_path"));
+        assert!(!json.contains("vault_path"));
+
+        let custom = Preferences {
+            zoom_percent: 100,
+            appearance: Appearance::default(),
+            config_path: Some(PathBuf::from("/tmp/ssh_config")),
+            vault_path: Some(PathBuf::from("/tmp/custom.aegis")),
+        };
+        let encoded = serde_json::to_string(&custom).unwrap();
+        let decoded: Preferences = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, custom);
     }
 }

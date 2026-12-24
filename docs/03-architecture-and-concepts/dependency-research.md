@@ -2,10 +2,10 @@
 
 Date: 2026-12-24. Toolchain: cargo 1.100.1, rustc 1.100.1.
 
-Evidence base: crates downloaded by `cargo info` into the local registry at
-`C:\Users\Shubham_Pc\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\`.
-Paths below are relative to that root (`crate-version/...`), so line numbers are
-reproducible from the published crate archives. Web sources are cited as URLs.
+Evidence base: crates downloaded by `cargo info` into the local registry under
+`$CARGO_HOME/registry/src/index.crates.io-*/`. Paths below are relative to that
+root (`crate-version/...`), so line numbers are reproducible from the published
+crate archives. Web sources are cited as URLs.
 These are the **newest** crates.io versions on the research date, which is newer
 than several versions assumed in the project brief (see §0).
 

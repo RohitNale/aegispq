@@ -6,6 +6,7 @@ license.workspace = true
 description = "Safe ~/.ssh/config parser, host inventory, and atomic backup-before-write rotation writer"
 
 [dependencies]
+aegispq-fs = { path = "../fs" }
 serde = { workspace = true }
 thiserror = { workspace = true }
 chrono = { workspace = true }

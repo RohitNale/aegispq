@@ -95,7 +95,7 @@ spacing:
   md: "12px"
   lg: "16px"
   xl: "24px"
-  sidebar: "232px"
+  sidebar: "232px (64px collapsed)"
   topbar: "52px"
 components:
   button-primary:
@@ -142,6 +142,10 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
     rounded: "{rounded.panel}"
+  settings:
+    layout: "secondary category navigation beside a single detail column"
+    rows: "divided settings rows; no nested cards"
+    sidebar: "232px expanded, 64px collapsed; settings action stays at the bottom"
   risk-badge-hybrid:
     backgroundColor: "{colors.success-tint}"
     textColor: "{colors.success}"
@@ -170,7 +174,7 @@ AegisPQ is an **Operate-mode** desktop console: dense, quiet, and built for quic
 
 There is no decoration: no gradients, neon, glow, pulsing dots, glass effects, oversized marketing display type, or nested cards. Hierarchy comes from spacing, typography, and one level of panel elevation. Every screen answers "what is my state?" first and "what can I do?" second.
 
-The app is a fixed shell (sidebar + main column) with four views: **Security Audit**, **SSH Keys**, **Secret Vault**, **SSH Hosts**, plus two modal overlays (command palette and migration sheet).
+The app is a fixed shell (sidebar + main column) with four views: **Security Audit**, **SSH Keys**, **Secret Vault**, **SSH Hosts**, plus the command palette, migration sheet, update status, and About overlays.
 
 ## Colors
 
@@ -189,19 +193,20 @@ Two bundled families, embedded in the binary from `assets/fonts/`:
 
 - **Source Sans 3** (`FONT_SANS`) for all UI copy, headings, labels, buttons, and prose. Regular 400, Semibold 600, Bold 700. Titles are 22px/600; panel headings 16px/600; inputs and body 13px; supporting text 11.5–12px; section labels 11px/600 in `text-faint` (sentence or uppercase as authored).
 - **JetBrains Mono** (`FONT_MONO`) for anything machine-generated or exact: fingerprints, public/private key material, recovery phrases, host aliases, identity paths, TOTP codes, generator output, keycaps, and metric numbers. Numbers in metrics are 27px/500 with a 12px unit beside them.
-- Fingerprints and keys are rendered through `ui::mono_block` with explicit chunking (`ui::chunked`, e.g. 38–62 chars per line) and `whitespace_nowrap`, never relying on arbitrary wrapping.
+- Fingerprints and keys are rendered through `ui::mono_block` with explicit chunking (`ui::chunked`, e.g. 38–62 chars per line) and `whitespace_nowrap`. Recovery phrases use native word wrapping so line breaks follow the available width and zoom level.
 - Line heights are set explicitly in px for dense blocks (17–19px for body copy; 1.55× for mono).
 
 ## Layout
 
-- **Shell:** horizontal flex. Fixed **232px** sidebar (full height, right hairline border) with brand block (56px), workspace nav, and bottom "offline by design" trust note. Main column: **52px** topbar (breadcrumb + `Command palette Ctrl K`), scrollable content area with **max-width 1200px** and **24px** padding, then a **28px** status bar with status message, clipboard countdown, vault state, and version.
-- **Sidebar nav:** 36px rows, 2px cyan selection bar on the left, index number in mono (`01`–`04`), label, and right-aligned contextual hint (e.g. `3 open`, `3 in ~/.ssh`, `Set up`, `6 hosts`).
+- **Shell:** vertical flex with a **34px** GPUI Kit title bar spanning the window, followed by a horizontal layout. The title bar pairs a ghost-style, icon-and-label **Menu** control with the AegisPQ mark and wordmark, plus native window controls. Below it, a fixed **232px** sidebar (full height, right hairline border) has the clickable brand mark (56px), workspace nav, and bottom "offline-first by design" trust note. The main column has a **52px** topbar (breadcrumb and command-palette trigger), scrollable content area with **max-width 1200px** and **24px** padding, then a **28px** status bar with status message, clipboard countdown, vault state, and version.
+- **Application menu:** GPUI Kit dropdown anchored to the title bar's Menu control; seven commands grouped under Actions, Display, and Window, with shortcut hints and accessible names. `Alt+M`/`F10` focus the menu trigger, which opens with Enter or Space. Keep action labels shared with the command palette.
+- **Sidebar nav:** 36px rows with embedded 16px Lucide SVGs, 2px cyan selection bar on the left, label, and right-aligned contextual hint (e.g. `3 open`, `3 in ~/.ssh`, `Set up`, `6 hosts`). Collapsed rows center the icon and expose the label and shortcut in a tooltip.
 - **Page rhythm:** 16px vertical gaps between major blocks; page header (title + 1-line subtitle, max 660px; trailing action cluster) followed by content.
 - **Audit:** directory bar panel; one metric band (Posture Score, Keys Scanned, Hybrid PQC Coverage, Migration Queue) as a single bordered surface split by 1px vertical rules; risk-distribution panel with an 8px stacked bar and legend; inventory panel with key rows (fingerprint + comment/path, classification badge + algorithm meta, action).
 - **SSH Keys:** two columns — flexible form panel (algorithm chips, badge + explanation, file name, comment, passphrase, deterministic toggle and phrase panel) and a fixed 400px result panel/stage.
 - **Vault locked:** centered 468px panel. **Vault unlocked:** fixed 238px left column (categories + generator), flexible middle list (max ~392px preferred) and 392px right editor/detail, all 664px tall inside the scroll area.
 - **Hosts:** config source line, filter bar (input + Select all), bordered table-style row list with header (Alias, Destination, IdentityFile, Reachability, action), then rotation panel with identity input and apply button.
-- **Overlays:** absolute full-window backdrop `rgba(0x04080D, ~77%)`, top-anchored modals: command palette 580px wide (input, scrollable list, footer key hints), migration sheet 600px wide (body + footer). Only overlays use `shadow_lg`.
+- **Overlays:** absolute full-window backdrop `rgba(0x04080D, ~77%)`, top-anchored modals: command palette 580px wide (input, scrollable list, footer key hints), migration sheet 600px wide (body + footer), and concise update/About dialogs. Update status includes explicit failure and release-link states. Only overlays use `shadow_lg`.
 
 ## Elevation & Depth
 

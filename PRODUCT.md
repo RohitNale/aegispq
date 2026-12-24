@@ -49,11 +49,12 @@ Confirmed capabilities:
 
 Durable constraints:
 
-- Offline by design: no account, sync, telemetry, or network calls besides user-initiated host TCP probes.
+- Offline-first by design: no account, sync, telemetry, or background network calls. Network access is limited to user-initiated host TCP probes and the explicit GitHub Releases update check; no key, host-config, or vault data is sent.
 - Private key material is never uploaded, logged, or persisted except when the user explicitly saves a newly generated key.
 - No recovery mechanism for the vault master password.
 - Clipboard auto-clear is best-effort; clipboard managers may retain copies.
 - Not formally security-audited (0.1.0).
+- Update checks are manual only, use HTTPS to the official GitHub Releases API, and link users to published release checksums; the application does not download, install, or cryptographically verify release archives.
 - Release targets: `x86_64-unknown-linux-gnu`, `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-pc-windows-msvc`.
 
 Undecided / not yet established:
@@ -70,12 +71,12 @@ Undecided / not yet established:
 
 - Running desktop application verified visually on Windows (Audit, Keys, Vault setup, Hosts, Command palette, key generation result, deterministic phrase panel).
 - Bundled brand typography under `assets/fonts/` (Source Sans 3 Regular/Semibold/Bold, JetBrains Mono Regular/Medium/Bold).
-- Dependency/API research in `docs/RESEARCH.md`.
+- Dependency/API research in `docs/03-architecture-and-concepts/dependency-research.md`.
 - No external testimonials, benchmarks, press coverage, or user studies exist; none should be fabricated.
 
 ## Product Principles
 
-1. **Key material stays local.** Every workflow works offline and nothing sensitive leaves the workstation.
+1. **Key material stays local.** All key, host-config, and vault workflows stay on-device; only explicitly requested update checks and SSH reachability probes use the network.
 2. **Findings must end in an action.** Every risky finding offers a concrete migration; every write is preceded by a backup or collision check.
 3. **Tell the truth about limits.** Distinguish hybrid PQC from stop-gaps, warn about OpenSSH version requirements, and disclose what the tool cannot protect.
 4. **Safe defaults, explicit choices.** Encryption and auto-lock are defaults; secrets are masked; destructive actions require confirmation; keyring persistence is opt-in.

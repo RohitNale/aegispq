@@ -1,13 +1,14 @@
 //! Security audit dashboard: posture metrics, risk mix, and per-key migration.
 
 use gpui::prelude::*;
-use gpui::{AnyElement, ClickEvent, Context, Div, IntoElement, Stateful, div, px};
+use gpui::{AnyElement, ClickEvent, Context, Div, IntoElement, Stateful, div};
 
 use aegispq_crypto_ssh::audit::{KeyRecord, RiskClass};
 
 use crate::app::{AegisApp, InputTarget};
 use crate::theme::{self, *};
 use crate::ui;
+use crate::ui::px;
 
 fn legend_item(label: &'static str, count: usize, color: u32) -> Div {
     div()
@@ -85,6 +86,7 @@ fn finding_row(pos: usize, key: &KeyRecord, cx: &mut Context<AegisApp>) -> State
                 .flex_col()
                 .flex_1()
                 .min_w(px(0.))
+                .overflow_hidden()
                 .gap(px(3.))
                 .child(
                     div()
@@ -110,7 +112,9 @@ fn finding_row(pos: usize, key: &KeyRecord, cx: &mut Context<AegisApp>) -> State
                 .flex()
                 .flex_col()
                 .flex_none()
-                .w(px(214.))
+                .w(px(186.))
+                .min_w(px(0.))
+                .overflow_hidden()
                 .gap(px(4.))
                 .items_start()
                 .child(theme::risk_badge(key.risk))
@@ -128,7 +132,7 @@ fn finding_row(pos: usize, key: &KeyRecord, cx: &mut Context<AegisApp>) -> State
             div()
                 .flex()
                 .flex_none()
-                .w(px(176.))
+                .w(px(156.))
                 .justify_end()
                 .child(action),
         )

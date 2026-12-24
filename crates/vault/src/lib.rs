@@ -6,22 +6,23 @@
 //! * Memory hygiene: derived keys, plaintext buffers, and decrypted entries are
 //!   zeroized on drop.
 //! * Optional OS keychain unlock through the `keyring` crate.
+#![forbid(unsafe_code)]
 
 pub mod generator;
 pub mod keyring_store;
 pub mod totp;
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use aegispq_fs::{WriteOptions, write_atomic};
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use zeroize::{ZeroizeOnDrop, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 pub use generator::{
     crack_time_label, estimate_password_entropy, generate_passphrase, generate_password,
@@ -141,20 +142,18 @@ impl EntryCategory {
 }
 
 /// A single encrypted vault record. Secret fields are wiped on drop.
-#[derive(Debug, Clone, Serialize, Deserialize, ZeroizeOnDrop)]
+#[derive(Clone, Serialize, Deserialize, Zeroize, ZeroizeOnDrop)]
 pub struct VaultEntry {
     #[zeroize(skip)]
     pub id: String,
     #[zeroize(skip)]
     pub category: EntryCategory,
     pub title: String,
-    #[zeroize(skip)]
     pub username: String,
     pub secret: String,
     #[serde(default)]
     pub totp_secret: Option<String>,
     #[serde(default)]
-    #[zeroize(skip)]
     pub url: String,
     #[serde(default)]
     pub notes: String,
@@ -164,6 +163,26 @@ pub struct VaultEntry {
     #[serde(default)]
     #[zeroize(skip)]
     pub updated_at: i64,
+}
+
+impl std::fmt::Debug for VaultEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("VaultEntry")
+            .field("id", &self.id)
+            .field("category", &self.category)
+            .field("title", &"[REDACTED]")
+            .field("username", &"[REDACTED]")
+            .field("secret", &"[REDACTED]")
+            .field(
+                "totp_secret",
+                &self.totp_secret.as_ref().map(|_| "[REDACTED]"),
+            )
+            .field("url", &"[REDACTED]")
+            .field("notes", &"[REDACTED]")
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .finish()
+    }
 }
 
 impl VaultEntry {
@@ -337,7 +356,7 @@ pub fn encrypt_payload(
 ) -> Result<Vec<u8>, VaultError> {
     let nonce_bytes = random_array::<NONCE_LEN>();
     let header = encode_header(kdf, salt, &nonce_bytes);
-    let key_arr = Key::from(*key);
+    let key_arr = Zeroizing::new(Key::from(*key));
     let cipher = XChaCha20Poly1305::new(&key_arr);
     let ciphertext = cipher
         .encrypt(
@@ -353,13 +372,18 @@ pub fn encrypt_payload(
     Ok(blob)
 }
 
-type DecryptedPayload = (Vec<u8>, KdfParams, [u8; SALT_LEN], Zeroizing<[u8; KEY_LEN]>);
+type DecryptedPayload = (
+    Zeroizing<Vec<u8>>,
+    KdfParams,
+    [u8; SALT_LEN],
+    Zeroizing<[u8; KEY_LEN]>,
+);
 
 pub fn decrypt_payload(blob: &[u8], password: &str) -> Result<DecryptedPayload, VaultError> {
     let header = parse_header(blob)?;
     header.kdf.validate()?;
     let key = derive_key(password, &header.salt, header.kdf)?;
-    let key_arr = Key::from(*key);
+    let key_arr = Zeroizing::new(Key::from(*key));
     let cipher = XChaCha20Poly1305::new(&key_arr);
     let plaintext = cipher
         .decrypt(
@@ -370,7 +394,7 @@ pub fn decrypt_payload(blob: &[u8], password: &str) -> Result<DecryptedPayload, 
             },
         )
         .map_err(|_| VaultError::InvalidPassword)?;
-    Ok((plaintext, header.kdf, header.salt, key))
+    Ok((Zeroizing::new(plaintext), header.kdf, header.salt, key))
 }
 
 impl Vault {
@@ -426,7 +450,6 @@ impl Vault {
         let path = path.as_ref().to_path_buf();
         let blob = fs::read(&path)?;
         let (plaintext, kdf, salt, key) = decrypt_payload(&blob, password)?;
-        let plaintext = Zeroizing::new(plaintext);
         let payload: VaultPayload = serde_json::from_slice(&plaintext)?;
         if payload.version != VAULT_VERSION {
             return Err(VaultError::Corrupt(format!(
@@ -549,31 +572,7 @@ fn validate_entry(entry: &VaultEntry) -> Result<(), VaultError> {
 }
 
 fn write_vault_file(path: &Path, blob: &[u8]) -> Result<(), VaultError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp = path.with_extension(format!("aegispq-tmp-{}", std::process::id()));
-    {
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        let mut file = options.open(&tmp)?;
-        file.write_all(blob)?;
-        file.sync_all()?;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
-    }
-    if let Err(err) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(err.into());
-    }
+    write_atomic(path, blob, WriteOptions::PRIVATE_OVERWRITE)?;
     Ok(())
 }
 
@@ -652,6 +651,28 @@ mod tests {
             Vault::unlock(&path, "wrong-password"),
             Err(VaultError::InvalidPassword)
         ));
+    }
+
+    #[test]
+    fn vault_entry_debug_redacts_secret_material() {
+        let entry = VaultEntry::new(
+            EntryCategory::ApiToken,
+            "Service",
+            "account",
+            "super-secret-token",
+        )
+        .with_totp("JBSWY3DPEHPK3PXP")
+        .with_url("https://example.com/private")
+        .with_notes("recovery secret");
+        let formatted = format!("{entry:?}");
+
+        assert!(!formatted.contains("Service"));
+        assert!(!formatted.contains("account"));
+        assert!(!formatted.contains("super-secret-token"));
+        assert!(!formatted.contains("JBSWY3DPEHPK3PXP"));
+        assert!(!formatted.contains("recovery secret"));
+        assert!(!formatted.contains("https://example.com/private"));
+        assert!(formatted.contains("[REDACTED]"));
     }
 
     #[test]
