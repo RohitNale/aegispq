@@ -1,16 +1,24 @@
 # Rustyard registry manifest for AegisPQ.
 #
-# Ready to copy to `registry/apps/aegispq.toml` in rustyardorg/rustyard once
-# the repository is public and a `v*` release with the built archives exists.
-# Keep every field within the Rustyard manifest schema; unknown fields are
-# rejected by their CI.
-# Release archives are named `aegispq-v<version>-<target>.tar.gz` (Unix) or
-# `aegispq-v<version>-x86_64-pc-windows-msvc.zip`, with `SHA256SUMS` alongside.
+# Copy verbatim to `registry/apps/aegispq.toml` in a PR to
+# rustyardorg/rustyard (`feat(registry): add aegispq`) once a GitHub Release
+# with the built archives is published. Requires a public repo (done) and a
+# non-draft, non-prerelease Latest release (pending).
+#
+# Release assets (see .github/workflows/release.yml):
+#   Linux/macOS: aegispq-<version>-<target>.tar.gz
+#   Windows:     aegispq-<version>-x86_64.exe        aegispq-<version>-x86_64-setup.exe
+#                aegispq-<version>-arm64.exe         aegispq-<version>-arm64-setup.exe
+#   Checksums:   SHA256SUMS.txt (recognized by Rustyard)
+#
+# Rustyard resolves assets by token heuristics and requires an explicit arch
+# token in Windows names; the portable .exe wins over the -setup.exe installer.
 id = "aegispq"
 name = "AegisPQ"
 description = "Offline post-quantum SSH key auditor, hybrid key generator, host manager, and encrypted secret vault."
 repository = "https://github.com/RohitNale/aegispq"
 category = "system"
+icon = "https://raw.githubusercontent.com/RohitNale/aegispq/HEAD/assets/logo.png"
 gui = true
 binaries = ["aegispq"]
 keywords = [

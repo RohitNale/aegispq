@@ -1,22 +1,27 @@
 # Release and Packaging
 
-Pushing a version tag matching `v*` triggers `.github/workflows/release.yml`, which builds release binaries for all four supported desktop targets and publishes a GitHub Release. Manual `workflow_dispatch` runs require an existing release tag.
+Pushing a version tag matching `v*` triggers `.github/workflows/release.yml`, which builds release binaries for five desktop targets and publishes a GitHub Release. Manual `workflow_dispatch` runs require an existing release tag.
 
 ## Build Matrix
 
-| Target Triple | Runner OS | Archive Format | Packaged Contents |
-| --- | --- | --- | --- |
-| `x86_64-unknown-linux-gnu` | `ubuntu-22.04` | `.tar.gz` | `aegispq`, `assets/`, `README.md`, `LICENSE`, `usr/share/applications/aegispq.desktop`, 512×512 PNG icon |
-| `aarch64-apple-darwin` | `macos-latest` | `.tar.gz` | `AegisPQ.app` (with `.icns` icon and `Info.plist`), `assets/`, `README.md`, `LICENSE` |
-| `x86_64-apple-darwin` | `macos-15-intel` | `.tar.gz` | `AegisPQ.app` (with `.icns` icon and `Info.plist`), `assets/`, `README.md`, `LICENSE` |
-| `x86_64-pc-windows-msvc` | `windows-latest` | `.zip` | `aegispq.exe`, `assets/`, `README.md`, `LICENSE` |
+| Target Triple | Runner OS | Packaged Output |
+| --- | --- | --- |
+| `x86_64-unknown-linux-gnu` | `ubuntu-22.04` | `aegispq-<version>-x86_64-unknown-linux-gnu.tar.gz` (`aegispq`, `assets/`, `README.md`, `LICENSE`, `usr/share/applications/aegispq.desktop`, 512×512 PNG icon) |
+| `aarch64-apple-darwin` | `macos-latest` | `aegispq-<version>-aarch64-apple-darwin.tar.gz` (`AegisPQ.app` with `.icns` icon and `Info.plist`, `assets/`, `README.md`, `LICENSE`) |
+| `x86_64-apple-darwin` | `macos-15-intel` | `aegispq-<version>-x86_64-apple-darwin.tar.gz` (`AegisPQ.app`, same contents) |
+| `x86_64-pc-windows-msvc` | `windows-latest` | `aegispq-<version>-x86_64.exe` (portable), `aegispq-<version>-x86_64-setup.exe` (Inno Setup installer) |
+| `aarch64-pc-windows-msvc` | `windows-latest` | `aegispq-<version>-arm64.exe` (portable), `aegispq-<version>-arm64-setup.exe` (Inno Setup installer) |
+
+No Linux ARM64 archive is built. Rustyard tolerates a missing target (`no release asset`).
 
 ## Archive Naming & Checksums
 
-- Assets are named `aegispq-<version>-<target>.<ext>` (without the tag's leading `v`).
-- The publish job generates `SHA256SUMS.txt` over all `*.tar.gz` and `*.zip` artifacts and uploads it alongside the archives.
+- Assets are named `aegispq-<version>-<arch-or-target>.<ext>` (without the tag's leading `v`). Windows names must include an architecture token (`x86_64`, `arm64`) so Rustyard does not reject them as ambiguous.
+- The publish job generates `SHA256SUMS.txt` over all `*.exe` and `*.tar.gz` artifacts and uploads it alongside them. `src/updates.rs` accepts either `SHA256SUMS.txt` or `SHA256SUMS`; Rustyard recognizes `SHA256SUMS.txt`.
 
-> **Note:** A known mismatch exists between `src/updates.rs` (which searches for an asset named `SHA256SUMS`) and `.github/workflows/release.yml` (which publishes `SHA256SUMS.txt`). See the release page directly for the checksum file link.
+## Build Provenance
+
+The `publish` job requests `id-token: write` and `attestations: write` and runs `actions/attest-build-provenance@v4` over `dist/*.tar.gz` and `dist/*.exe`, generating SLSA build provenance attestations. Rustyard displays a **Verified build** badge for attested assets.
 
 ## Release Cargo Profile
 
@@ -30,6 +35,17 @@ strip = true
 panic = "abort"
 ```
 
-## Rustyard Registry Manifest
+## Rustyard Registry Listing
 
-`rustyard/aegispq.toml` contains the registry manifest for [Rustyard](https://rustyard.store). Once the repository is public and a `v*` release is published, copy it to `registry/apps/aegispq.toml` in a pull request to `rustyardorg/rustyard`. It uses only documented manifest fields (`name`, `id`, `description`, `repository`, `category`, `gui`, `binaries`, `keywords`) under the `system` category.
+[`rustyard/aegispq.toml`](../../rustyard/aegispq.toml) is the registry manifest for [Rustyard](https://rustyard.store). Publish a non-draft, non-prerelease, latest GitHub Release first (tag `v*` on `main` with the workflow assets), then copy the manifest to `registry/apps/aegispq.toml` in a PR to `rustyardorg/rustyard` titled `feat(registry): add aegispq` and complete the PR template checkboxes.
+
+Once merged, users install with:
+
+```bash
+rustyard search aegispq
+rustyard install aegispq
+```
+
+Rustyard installs the portable Windows `.exe` (not the `-setup.exe`), extracts the Linux `.tar.gz` and links `aegispq` on `PATH`, and copies `AegisPQ.app` to `~/Applications` on macOS. On Linux ARM64 no asset is offered.
+
+See [Rustyard Listing Research](./rustyard-listing-research.md) for the full schema, asset-resolution rules, and submission checklist.

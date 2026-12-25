@@ -22,9 +22,10 @@ GPU-rendered in 100% Rust with GPUI. No Electron, no WebView, no OpenSSL, no tel
 
 ### Download
 
-| Platform | Target | Release Archive |
+| Platform | Target | Release Assets |
 | --- | --- | --- |
-| **Windows (x64)** | `x86_64-pc-windows-msvc` | `aegispq-<version>-x86_64-pc-windows-msvc.zip` |
+| **Windows (x64)** | `x86_64-pc-windows-msvc` | `aegispq-<version>-x86_64-setup.exe` (installer) · `aegispq-<version>-x86_64.exe` (portable) |
+| **Windows (ARM64)** | `aarch64-pc-windows-msvc` | `aegispq-<version>-arm64-setup.exe` (installer) · `aegispq-<version>-arm64.exe` (portable) |
 | **macOS (Apple Silicon)** | `aarch64-apple-darwin` | `aegispq-<version>-aarch64-apple-darwin.tar.gz` |
 | **macOS (Intel)** | `x86_64-apple-darwin` | `aegispq-<version>-x86_64-apple-darwin.tar.gz` |
 | **Linux (x64)** | `x86_64-unknown-linux-gnu` | `aegispq-<version>-x86_64-unknown-linux-gnu.tar.gz` |
@@ -34,7 +35,7 @@ GPU-rendered in 100% Rust with GPUI. No Electron, no WebView, no OpenSSL, no tel
 </div>
 
 > [!IMPORTANT]
-> Download AegisPQ only from [GitHub Releases](https://github.com/RohitNale/aegispq/releases) or build it from source. Every release includes a `SHA256SUMS.txt` file—verify the checksum before extracting. AegisPQ's built-in **Check for updates** command checks release metadata only; it never downloads, installs, or executes updates automatically.
+> Download AegisPQ only from [GitHub Releases](https://github.com/RohitNale/aegispq/releases), install via [Rustyard](docs/01-getting-started/installation.md#option-2-install-with-rustyard) once listed, or build it from source. Every release includes a `SHA256SUMS.txt` file—verify the checksum before extracting. AegisPQ's built-in **Check for updates** command checks release metadata only; it never downloads, installs, or executes updates automatically.
 
 <table align="center">
   <tr>

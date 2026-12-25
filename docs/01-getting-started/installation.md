@@ -1,14 +1,15 @@
 # Installation
 
-You can install AegisPQ either by downloading a prebuilt archive from GitHub Releases or by building it from source with Cargo.
+You can install AegisPQ by downloading a prebuilt archive from GitHub Releases, installing through Rustyard, or building it from source with Cargo.
 
 ## Option 1: Download a Prebuilt Release
 
 Prebuilt archives are published for each tagged release (`v*`) on the [GitHub Releases](https://github.com/RohitNale/aegispq/releases) page.
 
-| Platform | Target | Archive |
+| Platform | Target | Assets |
 | --- | --- | --- |
-| Windows (x64) | `x86_64-pc-windows-msvc` | `aegispq-<version>-x86_64-pc-windows-msvc.zip` |
+| Windows (x64) | `x86_64-pc-windows-msvc` | `aegispq-<version>-x86_64-setup.exe` (installer), `aegispq-<version>-x86_64.exe` (portable) |
+| Windows (ARM64) | `aarch64-pc-windows-msvc` | `aegispq-<version>-arm64-setup.exe` (installer), `aegispq-<version>-arm64.exe` (portable) |
 | macOS (Apple Silicon) | `aarch64-apple-darwin` | `aegispq-<version>-aarch64-apple-darwin.tar.gz` |
 | macOS (Intel) | `x86_64-apple-darwin` | `aegispq-<version>-x86_64-apple-darwin.tar.gz` |
 | Linux (x64) | `x86_64-unknown-linux-gnu` | `aegispq-<version>-x86_64-unknown-linux-gnu.tar.gz` |
@@ -28,19 +29,30 @@ Prebuilt archives are published for each tagged release (`v*`) on the [GitHub Re
    **Windows (PowerShell):**
 
    ```powershell
-   Get-FileHash .\aegispq-<version>-x86_64-pc-windows-msvc.zip -Algorithm SHA256
+   Get-FileHash .\aegispq-<version>-x86_64-setup.exe -Algorithm SHA256
    ```
 
    Compare the output hash against the matching line in `SHA256SUMS.txt`.
 
-4. Extract the archive and run the application:
-   - **Windows:** Extract the `.zip` and run `aegispq.exe`.
+4. Run the application:
+   - **Windows:** Run the `-setup.exe` installer, or run the portable `-x86_64.exe` / `-arm64.exe` directly.
    - **macOS:** Extract the `.tar.gz` and move `AegisPQ.app` into `/Applications`.
    - **Linux:** Extract the `.tar.gz` and run `./aegispq` (the archive also includes a `.desktop` entry and 512×512 icon under `usr/share/`).
 
 > **Warning:** AegisPQ's built-in **Check for updates** command does not automatically download, install, or cryptographically verify release archives. Always download from the official repository and verify `SHA256SUMS.txt`.
 
-## Option 2: Build from Source
+## Option 2: Install with Rustyard
+
+AegisPQ is prepared for listing in the [Rustyard](https://rustyard.store) registry (`rustyardorg/rustyard`). Once the registry entry is merged, install and update it with the Rustyard CLI or desktop app:
+
+```bash
+rustyard install aegispq
+rustyard update aegispq
+```
+
+Rustyard installs the portable Windows `.exe` (with a Start Menu shortcut), extracts the Linux `.tar.gz` and links `aegispq` on `PATH`, and copies `AegisPQ.app` to `~/Applications` on macOS. Checksums are verified against `SHA256SUMS.txt` and assets carry GitHub build provenance attestations. See [Release and Packaging › Rustyard Registry Listing](../04-reference/release-and-packaging.md#rustyard-registry-listing).
+
+## Option 3: Build from Source
 
 AegisPQ is a native GPUI desktop app (no Electron, no WebView, no OpenSSL) and requires a Rust toolchain supporting **edition 2024** (Rust 1.85+; developed with Rust 1.100.1).
 

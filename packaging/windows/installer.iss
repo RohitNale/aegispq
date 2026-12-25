@@ -3,7 +3,7 @@
 ; Build with:
 ;   ISCC.exe /DAppVersion=0.1.0 /DAppArch=x64 ^
 ;     /DSourceExe=..\..\target\x86_64-pc-windows-msvc\release\aegispq.exe ^
-;     /DOutputBaseFilename=aegispq-0.1.0-setup ^
+;     /DOutputBaseFilename=aegispq-0.1.0-x86_64-setup ^
 ;     /DOutputDir=..\..\dist ^
 ;     packaging\windows\installer.iss
 
@@ -27,7 +27,7 @@
   #if AppArch == "arm64"
     #define OutputBaseFilename "aegispq-" + AppVersion + "-arm64-setup"
   #else
-    #define OutputBaseFilename "aegispq-" + AppVersion + "-setup"
+    #define OutputBaseFilename "aegispq-" + AppVersion + "-x86_64-setup"
   #endif
 #endif
 

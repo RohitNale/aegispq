@@ -34,7 +34,7 @@ jobs:
           - target: x86_64-pc-windows-msvc
             os: windows-latest
             arch: x64
-            windows_suffix: ""
+            windows_suffix: "-x86_64"
           - target: aarch64-pc-windows-msvc
             os: windows-latest
             arch: arm64
@@ -188,6 +188,10 @@ jobs:
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
@@ -205,6 +209,13 @@ jobs:
           sha256sum *.exe *.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.exe
+
       - name: Build release body
         run: |
           set -euo pipefail
@@ -215,8 +226,8 @@ jobs:
 
           | | x64 | ARM64 |
           | :--- | :--- | :--- |
-          | **Installer** | [aegispq-${version}-setup.exe](${base_url}/aegispq-${version}-setup.exe) | [aegispq-${version}-arm64-setup.exe](${base_url}/aegispq-${version}-arm64-setup.exe) |
-          | **Portable** | [aegispq-${version}.exe](${base_url}/aegispq-${version}.exe) | [aegispq-${version}-arm64.exe](${base_url}/aegispq-${version}-arm64.exe) |
+          | **Installer** | [aegispq-${version}-x86_64-setup.exe](${base_url}/aegispq-${version}-x86_64-setup.exe) | [aegispq-${version}-arm64-setup.exe](${base_url}/aegispq-${version}-arm64-setup.exe) |
+          | **Portable** | [aegispq-${version}-x86_64.exe](${base_url}/aegispq-${version}-x86_64.exe) | [aegispq-${version}-arm64.exe](${base_url}/aegispq-${version}-arm64.exe) |
 
           Verify downloads using [SHA256SUMS.txt](${base_url}/SHA256SUMS.txt).
           EOF
