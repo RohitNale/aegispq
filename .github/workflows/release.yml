@@ -27,16 +27,18 @@ jobs:
         include:
           - target: x86_64-unknown-linux-gnu
             os: ubuntu-22.04
-            archive: tar.gz
           - target: aarch64-apple-darwin
             os: macos-latest
-            archive: tar.gz
           - target: x86_64-apple-darwin
             os: macos-15-intel
-            archive: tar.gz
           - target: x86_64-pc-windows-msvc
             os: windows-latest
-            archive: zip
+            arch: x64
+            windows_suffix: ""
+          - target: aarch64-pc-windows-msvc
+            os: windows-latest
+            arch: arm64
+            windows_suffix: "-arm64"
     runs-on: ${{ matrix.os }}
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
@@ -121,7 +123,6 @@ jobs:
               --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
           done
           iconutil -c icns "$iconset" -o "$app/Resources/AegisPQ.icns"
-          version="${RELEASE_TAG#v}"
           cat > "$app/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -139,26 +140,48 @@ jobs:
           EOF
           tar -C "dist/$name" -czf "dist/$name.tar.gz" AegisPQ.app assets README.md LICENSE
 
-      - name: Package archive (Windows)
-        if: matrix.archive == 'zip'
+      - name: Package Windows portable and installer
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $version = $env:RELEASE_TAG -replace '^v', ''
-          $name = "aegispq-$version-${{ matrix.target }}"
-          $stage = "dist/$name"
-          New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/aegispq.exe" "$stage/aegispq.exe"
-          Copy-Item README.md, LICENSE $stage
-          Copy-Item -Recurse assets "$stage/assets"
-          Compress-Archive -Path "$stage/*" -DestinationPath "dist/$name.zip" -Force
+          $arch = '${{ matrix.arch }}'
+          $suffix = '${{ matrix.windows_suffix }}'
+          $portableName = "aegispq-$version$suffix.exe"
+          $setupBase = "aegispq-$version$suffix-setup"
+          $sourceExe = (Resolve-Path "target/${{ matrix.target }}/release/aegispq.exe").Path
+          $distDir = Join-Path $PWD "dist"
+          New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 
-      - name: Upload release archive
+          # Portable single-file executable
+          Copy-Item -Path $sourceExe -Destination (Join-Path $distDir $portableName) -Force
+
+          # Inno Setup installer
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup compiler not found at $iscc"
+          }
+          & $iscc `
+            "/DAppVersion=$version" `
+            "/DAppArch=$arch" `
+            "/DSourceExe=$sourceExe" `
+            "/DOutputBaseFilename=$setupBase" `
+            "/DOutputDir=$distDir" `
+            "packaging\windows\installer.iss"
+          if ($LASTEXITCODE -ne 0) {
+            throw "ISCC failed with exit code $LASTEXITCODE"
+          }
+
+          Get-ChildItem $distDir | Format-Table Name, Length
+
+      - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: aegispq-${{ matrix.target }}
           path: |
             dist/*.tar.gz
-            dist/*.zip
+            dist/*.exe
           if-no-files-found: error
 
   publish:
@@ -168,27 +191,45 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
     steps:
-      - name: Download release archives
+      - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: aegispq-*
           path: dist
           merge-multiple: true
 
-      - name: Write SHA256SUMS
+      - name: Write SHA256SUMS.txt
         run: |
           set -euo pipefail
           cd dist
-          sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          sha256sum *.exe *.tar.gz > SHA256SUMS.txt
           cat SHA256SUMS.txt
+
+      - name: Build release body
+        run: |
+          set -euo pipefail
+          version="${RELEASE_TAG#v}"
+          base_url="https://github.com/${{ github.repository }}/releases/download/${RELEASE_TAG}"
+          cat > release-body.md <<EOF
+          ## Windows Downloads
+
+          | | x64 | ARM64 |
+          | :--- | :--- | :--- |
+          | **Installer** | [aegispq-${version}-setup.exe](${base_url}/aegispq-${version}-setup.exe) | [aegispq-${version}-arm64-setup.exe](${base_url}/aegispq-${version}-arm64-setup.exe) |
+          | **Portable** | [aegispq-${version}.exe](${base_url}/aegispq-${version}.exe) | [aegispq-${version}-arm64.exe](${base_url}/aegispq-${version}-arm64.exe) |
+
+          Verify downloads using [SHA256SUMS.txt](${base_url}/SHA256SUMS.txt).
+          EOF
+          cat release-body.md
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.release_tag || github.ref_name }}
+          body_path: release-body.md
           files: |
+            dist/*.exe
             dist/*.tar.gz
-            dist/*.zip
             dist/SHA256SUMS.txt
           generate_release_notes: true
           draft: false

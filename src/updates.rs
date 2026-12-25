@@ -65,7 +65,7 @@ pub async fn check_latest_release() -> Result<ReleaseCheck, String> {
     let checksums_url = release
         .assets
         .iter()
-        .find(|asset| asset.name == "SHA256SUMS")
+        .find(|asset| matches!(asset.name.as_str(), "SHA256SUMS.txt" | "SHA256SUMS"))
         .and_then(|asset| validate_release_url(&asset.browser_download_url));
 
     Ok(ReleaseCheck {
