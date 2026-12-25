@@ -12,6 +12,9 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/RohitNale/aegispq"
+homepage = "https://github.com/RohitNale/aegispq"
+keywords = ["ssh", "post-quantum", "mldsa", "security", "vault"]
+categories = ["command-line-utilities", "cryptography", "development-tools"]
 
 [workspace.dependencies]
 zeroize = { version = "1.9", features = ["derive"] }
@@ -28,6 +31,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
 description = "Offline-first post-quantum SSH key auditor, generator, host manager, and encrypted secret vault"
 default-run = "aegispq"
 
@@ -36,10 +43,10 @@ name = "aegispq"
 path = "src/main.rs"
 
 [dependencies]
-aegispq-crypto-ssh = { path = "crates/crypto-ssh" }
-aegispq-fs = { path = "crates/fs" }
-aegispq-vault = { path = "crates/vault" }
-aegispq-ssh-config = { path = "crates/ssh-config" }
+aegispq-crypto-ssh = { version = "0.1.0", path = "crates/crypto-ssh" }
+aegispq-fs = { version = "0.1.0", path = "crates/fs" }
+aegispq-vault = { version = "0.1.0", path = "crates/vault" }
+aegispq-ssh-config = { version = "0.1.0", path = "crates/ssh-config" }
 gpui = "0.3.0"
 gpui_platform = "0.3.0"
 gpui-kit = { version = "1.1.0", default-features = false, features = ["gpui-pre", "component", "assets"] }

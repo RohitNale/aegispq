@@ -3,6 +3,10 @@ name = "aegispq-fs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Cross-platform atomic file writer with creation-time private permissions"
 
 [target.'cfg(windows)'.dependencies]

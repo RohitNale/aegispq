@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: RohitNale.AegisPQ
+PackageVersion: 0.1.0
+MinimumOSVersion: 10.0.17763.0
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-x86_64-setup.exe
+    InstallerSha256: 63108A88EEC72F7D78A649FD38A1F74A1D4D71CEDB03FCA480B52120F1066C1A
+    InstallerType: inno
+    Scope: user
+    InstallerSwitches:
+      Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+      SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+    UpgradeBehavior: install
+    ProductCode: '{8F3B6D4E-4B1C-4E9A-9D7A-3C2B5E6F7A8B}_is1'
+    AppsAndFeaturesEntries:
+      - DisplayName: AegisPQ
+        DisplayVersion: 0.1.0
+        Publisher: AegisPQ
+        ProductCode: '{8F3B6D4E-4B1C-4E9A-9D7A-3C2B5E6F7A8B}_is1'
+  - Architecture: arm64
+    InstallerUrl: https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-arm64-setup.exe
+    InstallerSha256: 6801CB324366490BF9C52521C77A4B715FFA8583607C038A249539D99FDDB426
+    InstallerType: inno
+    Scope: user
+    InstallerSwitches:
+      Silent: /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+      SilentWithProgress: /SILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+    UpgradeBehavior: install
+    ProductCode: '{8F3B6D4E-4B1C-4E9A-9D7A-3C2B5E6F7A8B}_is1'
+    AppsAndFeaturesEntries:
+      - DisplayName: AegisPQ
+        DisplayVersion: 0.1.0
+        Publisher: AegisPQ
+        ProductCode: '{8F3B6D4E-4B1C-4E9A-9D7A-3C2B5E6F7A8B}_is1'
+ManifestType: installer
+ManifestVersion: 1.10.0

@@ -1,0 +1,60 @@
+{
+  "assets": [
+    {
+      "browser_download_url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-aarch64-apple-darwin.tar.gz",
+      "digest": "sha256:cd663f6ccf02df44fb18fca3b5cb471cf925322dd97b8408bc9c480524c7aa48",
+      "name": "aegispq-0.1.0-aarch64-apple-darwin.tar.gz",
+      "size": 11392825
+    },
+    {
+      "browser_download_url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-arm64-setup.exe",
+      "digest": "sha256:6801cb324366490bf9c52521c77a4b715ffa8583607c038a249539d99fddb426",
+      "name": "aegispq-0.1.0-arm64-setup.exe",
+      "size": 7839396
+    },
+    {
+      "browser_download_url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-arm64.exe",
+      "digest": "sha256:ae574bac93676a6237c95a3e289b74534830b26694e25451727d6fd41c49814f",
+      "name": "aegispq-0.1.0-arm64.exe",
+      "size": 18974208
+    },
+    {
+      "browser_download_url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-x86_64-apple-darwin.tar.gz",
+      "digest": "sha256:99a01463ba3b35a275294d6e4d9e82f49e4ba24491cc7d1f786c66254c997699",
+      "name": "aegispq-0.1.0-x86_64-apple-darwin.tar.gz",
+      "size": 11966150
+    },
+    {
+      "browser_download_url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-x86_64-setup.exe",
+      "digest": "sha256:63108a88eec72f7d78a649fd38a1f74a1d4d71cedb03fca480b52120f1066c1a",
+      "name": "aegispq-0.1.0-x86_64-setup.exe",
+      "size": 8095737
+    },
+    {
+      "browser_download_url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
+      "digest": "sha256:e70412c7a0df7a42c33ce4cb2112781735c7037cc2adc7c05abfe66a4fa1dbbb",
+      "name": "aegispq-0.1.0-x86_64-unknown-linux-gnu.tar.gz",
+      "size": 16786691
+    },
+    {
+      "browser_download_url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-x86_64.exe",
+      "digest": "sha256:c258409dc6bb9f01945ef2af83eb40ba15a83eaa73fa3276cee848207d6fa28c",
+      "name": "aegispq-0.1.0-x86_64.exe",
+      "size": 21289472
+    },
+    {
+      "browser_download_url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/SHA256SUMS.txt",
+      "digest": "sha256:5e8fe07857cf90e93fe7c922ef9a78e107b899a2ba4327351c649fdf7e659cc2",
+      "name": "SHA256SUMS.txt",
+      "size": 701
+    }
+  ],
+  "created_at": "2026-12-25T18:05:16Z",
+  "draft": false,
+  "html_url": "https://github.com/RohitNale/aegispq/releases/tag/v0.1.0",
+  "prerelease": false,
+  "published_at": "2026-12-25T18:01:19Z",
+  "source_archive_sha256": "4ffb0db3526a8d2b55da341c2c73c326dda1ce2e79e6b9f45b84372d88c36eed",
+  "tag_commit": "a71a7d92c8ac0731d339fcc52ff2902d21e0c76e",
+  "tag_name": "v0.1.0"
+}

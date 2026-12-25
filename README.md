@@ -37,6 +37,10 @@ GPU-rendered in 100% Rust with GPUI. No Electron, no WebView, no OpenSSL, no tel
 > [!IMPORTANT]
 > Download AegisPQ only from [GitHub Releases](https://github.com/RohitNale/aegispq/releases), install via [Rustyard](docs/01-getting-started/installation.md#option-2-install-with-rustyard) once listed, or build it from source. Every release includes a `SHA256SUMS.txt` file—verify the checksum before extracting. AegisPQ's built-in **Check for updates** command checks release metadata only; it never downloads, installs, or executes updates automatically.
 
+### Package Managers
+
+GitHub Releases are the only currently available installation channel. Package manifests for WinGet, Scoop, Chocolatey, Homebrew Cask, Flathub, AUR, Nix, and Rustyard are **generated and validated** from v0.1.0 release metadata, but they are **not yet submitted or published**; crates.io is planned and disabled. Commands, automation, secrets, and status definitions are documented in [Package Distribution](docs/04-reference/package-distribution.md).
+
 <table align="center">
   <tr>
     <td align="center" width="25%"><h3>0</h3>telemetry, accounts<br>or cloud sync<br><sub>offline by design</sub></td>
@@ -81,7 +85,7 @@ If AegisPQ helps protect your SSH workflow, a ⭐ on GitHub helps others find it
 - **Getting Started:** [Installation](docs/01-getting-started/installation.md) · [Quickstart](docs/01-getting-started/quickstart.md) · [Configuration](docs/01-getting-started/configuration.md)
 - **User Guides:** [Security Audit](docs/02-user-guides/security-audit.md) · [SSH Key Generator](docs/02-user-guides/ssh-key-generator.md) · [SSH Host Manager](docs/02-user-guides/ssh-host-manager.md) · [Secret Vault](docs/02-user-guides/secret-vault.md) · [Updates & Settings](docs/02-user-guides/updates-and-settings.md)
 - **Architecture & Security:** [System Overview](docs/03-architecture-and-concepts/system-overview.md) · [Security Model](docs/03-architecture-and-concepts/security-model.md) · [Security Policy](SECURITY.md)
-- **Reference:** [Keyboard Shortcuts](docs/04-reference/keyboard-shortcuts.md) · [Configuration Reference](docs/04-reference/configuration-reference.md) · [Release & Packaging](docs/04-reference/release-and-packaging.md)
+- **Reference:** [Keyboard Shortcuts](docs/04-reference/keyboard-shortcuts.md) · [Configuration Reference](docs/04-reference/configuration-reference.md) · [Release & Packaging](docs/04-reference/release-and-packaging.md) · [Package Distribution](docs/04-reference/package-distribution.md)
 - **Troubleshooting:** [FAQ & Common Issues](docs/05-troubleshooting/faq.md)
 
 [All documentation](docs/index.md) · [Changelog](CHANGELOG.md)

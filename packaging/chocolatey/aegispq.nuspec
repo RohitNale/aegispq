@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>aegispq</id>
+    <version>0.1.0</version>
+    <title>AegisPQ</title>
+    <authors>RohitNale</authors>
+    <owners>RohitNale</owners>
+    <projectUrl>https://github.com/RohitNale/aegispq</projectUrl>
+    <packageSourceUrl>https://github.com/RohitNale/aegispq/tree/main/packaging/chocolatey</packageSourceUrl>
+    <docsUrl>https://github.com/RohitNale/aegispq/blob/main/docs/01-getting-started/installation.md</docsUrl>
+    <projectSourceUrl>https://github.com/RohitNale/aegispq</projectSourceUrl>
+    <bugTrackerUrl>https://github.com/RohitNale/aegispq/issues</bugTrackerUrl>
+    <licenseUrl>https://github.com/RohitNale/aegispq/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <summary>Post-quantum SSH key audit, generation, host manager, and encrypted secret vault.</summary>
+    <description>Offline-first post-quantum SSH key auditor, hybrid key generator, SSH host manager, and encrypted secret vault.</description>
+    <releaseNotes>https://github.com/RohitNale/aegispq/releases/tag/v0.1.0</releaseNotes>
+    <tags>ssh post-quantum mldsa security vault</tags>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

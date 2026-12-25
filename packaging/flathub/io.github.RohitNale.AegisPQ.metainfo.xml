@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.RohitNale.AegisPQ</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>AegisPQ</name>
+  <summary>Post-quantum SSH key audit, generation, host manager, and encrypted secret vault.</summary>
+  <developer>
+    <name>RohitNale</name>
+  </developer>
+  <description>
+    <p>Offline-first post-quantum SSH key auditor, hybrid key generator, SSH host manager, and encrypted secret vault.</p>
+    <ul>
+      <li>Audit SSH keys locally for post-quantum posture and migration risk.</li>
+      <li>Generate hybrid ML-DSA + Ed25519/P-384 keys and BIP-39 deterministic keys.</li>
+      <li>Manage ~/.ssh/config hosts with atomic backups.</li>
+      <li>Store secrets in a local Argon2id + XChaCha20-Poly1305 vault.</li>
+    </ul>
+    <p>AegisPQ is offline by design with no telemetry, accounts, or cloud sync.</p>
+  </description>
+  <launchable type="desktop-id">io.github.RohitNale.AegisPQ.desktop</launchable>
+  <provides>
+    <binary>aegispq</binary>
+  </provides>
+  <url type="homepage">https://github.com/RohitNale/aegispq</url>
+  <url type="bugtracker">https://github.com/RohitNale/aegispq/issues</url>
+  <url type="vcs-browser">https://github.com/RohitNale/aegispq</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Security Audit screen</caption>
+      <image>https://github.com/RohitNale/aegispq/raw/main/.github/assets/audit.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>SSH Key Generator</caption>
+      <image>https://github.com/RohitNale/aegispq/raw/main/.github/assets/keys.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Encrypted Secret Vault</caption>
+      <image>https://github.com/RohitNale/aegispq/raw/main/.github/assets/vault.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>Development</category>
+    <category>Security</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>ssh</keyword>
+    <keyword>post-quantum</keyword>
+    <keyword>security</keyword>
+    <keyword>vault</keyword>
+  </keywords>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-25">
+      <url>https://github.com/RohitNale/aegispq/releases/tag/v0.1.0</url>
+    </release>
+  </releases>
+</component>

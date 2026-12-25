@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: RohitNale.AegisPQ
+PackageVersion: 0.1.0
+PackageLocale: en-US
+Publisher: RohitNale
+PublisherUrl: https://github.com/RohitNale/aegispq
+PublisherSupportUrl: https://github.com/RohitNale/aegispq/issues
+Author: RohitNale
+PackageName: AegisPQ
+PackageUrl: https://github.com/RohitNale/aegispq
+License: MIT
+LicenseUrl: https://github.com/RohitNale/aegispq/blob/main/LICENSE
+Copyright: Copyright (c) 2026 AegisPQ contributors
+ShortDescription: "Post-quantum SSH key audit, generation, host manager, and encrypted secret vault."
+Description: "AegisPQ is an offline, 100% Rust desktop application for auditing SSH keys against post-quantum risk, generating hybrid ML-DSA + Ed25519/P-384 keys, managing ~/.ssh/config hosts, and storing secrets in a local Argon2id + XChaCha20-Poly1305 vault. No telemetry or accounts."
+Tags:
+  - ssh
+  - "post-quantum"
+  - mldsa
+  - security
+  - vault
+  - rust
+ReleaseNotesUrl: https://github.com/RohitNale/aegispq/releases/tag/v0.1.0
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

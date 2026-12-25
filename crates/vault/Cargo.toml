@@ -3,10 +3,14 @@ name = "aegispq-vault"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Offline encrypted credential vault (Argon2id + XChaCha20-Poly1305), password/passphrase generator, TOTP"
 
 [dependencies]
-aegispq-fs = { path = "../fs" }
+aegispq-fs = { version = "0.1.0", path = "../fs" }
 argon2 = "0.6"
 chacha20poly1305 = "0.11"
 rand = "0.10"

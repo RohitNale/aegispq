@@ -3,6 +3,10 @@ name = "aegispq-crypto-ssh"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Post-quantum SSH key auditing and generation (hybrid ML-DSA-44 + Ed25519, BIP-39 deterministic keys)"
 
 [dependencies]
@@ -20,7 +24,7 @@ ssh-key = { version = "0.7.1", features = [
     "getrandom",
     "rand_core",
 ] }
-aegispq-fs = { path = "../fs" }
+aegispq-fs = { version = "0.1.0", path = "../fs" }
 bip39 = { version = "3.0", features = ["rand", "zeroize"] }
 rand_chacha = "0.10"
 sha2 = { workspace = true }

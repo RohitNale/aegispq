@@ -1,0 +1,260 @@
+name: Package manifests
+
+on:
+  workflow_run:
+    workflows:
+      - Release
+    types:
+      - completed
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published stable release tag (defaults to latest stable release)
+        required: false
+        type: string
+      publish:
+        description: Attempt optional package publishing adapters using configured secrets
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-manifests-${{ inputs.release_tag || github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    name: Generate package manifests
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - name: Checkout packaging automation
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Resolve stable release tag
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_TAG: ${{ inputs.release_tag }}
+          WORKFLOW_RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          tag="${REQUESTED_TAG:-}"
+          if [ -z "$tag" ] && [ "${{ github.event_name }}" = "workflow_run" ]; then
+            if [[ "$WORKFLOW_RUN_BRANCH" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              tag="$WORKFLOW_RUN_BRANCH"
+            fi
+          fi
+          if [ -z "$tag" ]; then
+            tag="$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name')"
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag '$tag' is not a stable vMAJOR.MINOR.PATCH tag"
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: $tag"
+
+      - name: Download published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/release-assets" --clobber
+          ls -la "$RUNNER_TEMP/release-assets"
+
+      - name: Generate and validate manifests from release metadata
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 scripts/packaging/generate.py \
+            --config packaging/config.json \
+            --root . \
+            --tag "$TAG" \
+            --out-dir dist/package-manifests \
+            --metadata-out dist/release-metadata.json \
+            --report-dir dist \
+            --assets-dir "$RUNNER_TEMP/release-assets" \
+            --external
+
+      - name: Upload generated manifests and report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: packaging-output
+          if-no-files-found: error
+          retention-days: 14
+          include-hidden-files: true
+          path: |
+            dist/package-manifests
+            dist/release-metadata.json
+            dist/validation-results.json
+            dist/distribution-report.json
+            dist/distribution-report.md
+
+  publish:
+    name: Publish ${{ matrix.manager }}
+    needs: generate
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        manager:
+          - winget
+          - scoop
+          - homebrew
+          - aur
+          - rustyard
+          - flathub
+          - nix
+          - crates_io
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      WINGET_FORK_OWNER: ${{ vars.WINGET_FORK_OWNER }}
+      SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+      AUR_KNOWN_HOSTS: ${{ secrets.AUR_KNOWN_HOSTS }}
+      RUSTYARD_TOKEN: ${{ secrets.RUSTYARD_TOKEN }}
+      RUSTYARD_FORK_OWNER: ${{ vars.RUSTYARD_FORK_OWNER }}
+      FLATHUB_TOKEN: ${{ secrets.FLATHUB_TOKEN }}
+      NIXPKGS_TOKEN: ${{ secrets.NIXPKGS_TOKEN }}
+    steps:
+      - name: Checkout packaging automation
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Download generated packaging output
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: packaging-output
+          path: dist
+
+      - name: Run optional publish adapter
+        run: |
+          set -euo pipefail
+          mkdir -p dist/publish-status
+          python3 scripts/packaging/publish.py "${{ matrix.manager }}" \
+            --config packaging/config.json \
+            --manifests dist/package-manifests \
+            --metadata dist/release-metadata.json \
+            --status-out "dist/publish-status/${{ matrix.manager }}.json"
+
+      - name: Upload publish status
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: publish-status-${{ matrix.manager }}
+          if-no-files-found: error
+          retention-days: 14
+          path: dist/publish-status/${{ matrix.manager }}.json
+
+  publish-chocolatey:
+    name: Publish chocolatey
+    needs: generate
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout packaging automation
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Download generated packaging output
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: packaging-output
+          path: dist
+
+      - name: Run optional Chocolatey publish adapter
+        shell: pwsh
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/publish-status | Out-Null
+          python scripts/packaging/publish.py chocolatey `
+            --config packaging/config.json `
+            --manifests dist/package-manifests `
+            --metadata dist/release-metadata.json `
+            --status-out dist/publish-status/chocolatey.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload publish status
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: publish-status-chocolatey
+          if-no-files-found: error
+          retention-days: 14
+          path: dist/publish-status/chocolatey.json
+
+  report:
+    name: Assemble distribution report
+    needs:
+      - generate
+      - publish
+      - publish-chocolatey
+    if: ${{ always() && needs.generate.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout packaging automation
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Download generated packaging output
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: packaging-output
+          path: dist
+
+      - name: Download publish statuses
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: publish-status-*
+          path: dist/publish-status
+          merge-multiple: true
+
+      - name: Build final distribution report
+        run: |
+          set -euo pipefail
+          python3 scripts/packaging/report.py \
+            --config packaging/config.json \
+            --metadata dist/release-metadata.json \
+            --validation dist/validation-results.json \
+            --status-dir dist/publish-status \
+            --out-dir dist
+          cat dist/distribution-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload final distribution report
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: distribution-report
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/distribution-report.json
+            dist/distribution-report.md

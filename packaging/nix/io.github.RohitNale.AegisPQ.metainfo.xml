@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.RohitNale.AegisPQ</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>AegisPQ</name>
+  <summary>Post-quantum SSH key audit, generation, host manager, and encrypted secret vault.</summary>
+  <description><p>Offline-first post-quantum SSH key auditor, hybrid key generator, SSH host manager, and encrypted secret vault.</p></description>
+  <launchable type="desktop-id">io.github.RohitNale.AegisPQ.desktop</launchable>
+  <provides><binary>aegispq</binary></provides>
+  <url type="homepage">https://github.com/RohitNale/aegispq</url>
+  <url type="bugtracker">https://github.com/RohitNale/aegispq/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="0.1.0" date="2026-12-25"/></releases>
+</component>

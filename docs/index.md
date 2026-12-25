@@ -29,7 +29,8 @@ Welcome to the AegisPQ documentation hub. AegisPQ is an offline-first, 100% Rust
 
 - [Keyboard Shortcuts](04-reference/keyboard-shortcuts.md) — Global shortcuts, command palette actions, and application menu reference.
 - [Configuration Reference](04-reference/configuration-reference.md) — Complete `preferences.json` schema, vault file format, and OS-specific data/log paths.
-- [Release and Packaging](04-reference/release-and-packaging.md) — Automated release matrix, archive naming, checksums, build provenance, and Rustyard listing manifest.
+- [Release and Packaging](04-reference/release-and-packaging.md) - Automated release matrix, archive naming, checksums, build provenance, and Rustyard listing manifest.
+- [Package Distribution](04-reference/package-distribution.md) - Package-manager manifest generation, status reporting, optional publish automation, secrets, validation commands, limitations, and install tests for WinGet, Scoop, Chocolatey, Homebrew, Flathub, AUR, Nix, Rustyard, and crates.io feasibility.
 - [Rustyard Listing Research](04-reference/rustyard-listing-research.md) — Rustyard manifest schema, release asset rules, PR submission process, and install behavior.
 
 ## 05 — Troubleshooting

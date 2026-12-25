@@ -25,3 +25,7 @@ Thumbs.db
 # Logs and crash dumps
 *.log
 *.dmp
+
+# Python bytecode caches
+__pycache__/
+*.py[cod]

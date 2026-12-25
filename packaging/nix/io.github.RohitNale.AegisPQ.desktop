@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AegisPQ
+Comment=Post-Quantum SSH Defense
+Exec=aegispq
+Icon=io.github.RohitNale.AegisPQ
+Terminal=false
+Categories=Development;Security;Utility;
+Keywords=ssh;post-quantum;mldsa;security;vault;
+StartupNotify=true
