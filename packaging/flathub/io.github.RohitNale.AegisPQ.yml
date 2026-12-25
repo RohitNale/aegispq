@@ -1,0 +1,41 @@
+app-id: io.github.RohitNale.AegisPQ
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: aegispq
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --share=network
+  - --talk-name=org.freedesktop.secrets
+  - --filesystem=~/.ssh
+modules:
+  - name: aegispq
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/aegispq/cargo
+        CARGO_NET_OFFLINE: 'true'
+    build-commands:
+      - cargo build --release --locked --offline
+      - install -Dm755 target/release/aegispq /app/bin/aegispq
+      - install -Dm644 io.github.RohitNale.AegisPQ.desktop /app/share/applications/io.github.RohitNale.AegisPQ.desktop
+      - install -Dm644 io.github.RohitNale.AegisPQ.metainfo.xml /app/share/metainfo/io.github.RohitNale.AegisPQ.metainfo.xml
+      - install -Dm644 io.github.RohitNale.AegisPQ.png /app/share/icons/hicolor/512x512/apps/io.github.RohitNale.AegisPQ.png
+    sources:
+      - type: git
+        url: https://github.com/RohitNale/aegispq.git
+        tag: v0.1.0
+        commit: a71a7d92c8ac0731d339fcc52ff2902d21e0c76e
+      - cargo-sources.json
+      - type: file
+        path: io.github.RohitNale.AegisPQ.desktop
+      - type: file
+        path: io.github.RohitNale.AegisPQ.metainfo.xml
+      - type: file
+        path: io.github.RohitNale.AegisPQ.png

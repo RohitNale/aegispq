@@ -1,21 +1,19 @@
 # Rustyard registry manifest for AegisPQ.
 #
-# Copy verbatim to `registry/apps/aegispq.toml` in a PR to
-# rustyardorg/rustyard (`feat(registry): add aegispq`) once a GitHub Release
-# with the built archives is published. Requires a public repo (done) and a
-# non-draft, non-prerelease Latest release (pending).
+# Generated from published GitHub Release metadata; copy to
+# registry/apps/aegispq.toml in a PR to rustyardorg/rustyard.
+# Validated against release v0.1.0 assets:
+#   Linux:   aegispq-<version>-x86_64-unknown-linux-gnu.tar.gz (no Linux ARM64 asset)
+#   macOS:   aegispq-<version>-aarch64-apple-darwin.tar.gz, aegispq-<version>-x86_64-apple-darwin.tar.gz
+#   Windows: aegispq-<version>-x86_64.exe, aegispq-<version>-arm64.exe (portable, preferred)
+#            plus matching -setup.exe installers
+#   Checksums: SHA256SUMS.txt (recognized by Rustyard)
 #
-# Release assets (see .github/workflows/release.yml):
-#   Linux/macOS: aegispq-<version>-<target>.tar.gz
-#   Windows:     aegispq-<version>-x86_64.exe        aegispq-<version>-x86_64-setup.exe
-#                aegispq-<version>-arm64.exe         aegispq-<version>-arm64-setup.exe
-#   Checksums:   SHA256SUMS.txt (recognized by Rustyard)
-#
-# Rustyard resolves assets by token heuristics and requires an explicit arch
-# token in Windows names; the portable .exe wins over the -setup.exe installer.
+# Rustyard resolves assets from the latest stable GitHub Release by token heuristics.
+# The portable Windows .exe wins over the -setup.exe installer; no Linux ARM64 target is advertised.
 id = "aegispq"
 name = "AegisPQ"
-description = "Offline post-quantum SSH key auditor, hybrid key generator, host manager, and encrypted secret vault."
+description = "Offline-first post-quantum SSH key auditor, hybrid key generator, SSH host manager, and encrypted secret vault."
 repository = "https://github.com/RohitNale/aegispq"
 category = "system"
 icon = "https://raw.githubusercontent.com/RohitNale/aegispq/HEAD/assets/logo.png"

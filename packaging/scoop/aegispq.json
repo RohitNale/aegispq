@@ -1,0 +1,86 @@
+{
+    "version": "0.1.0",
+    "description": "Post-quantum SSH key audit, generation, host manager, and encrypted secret vault.",
+    "homepage": "https://github.com/RohitNale/aegispq",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-x86_64.exe",
+            "hash": "c258409dc6bb9f01945ef2af83eb40ba15a83eaa73fa3276cee848207d6fa28c",
+            "bin": [
+                [
+                    "aegispq-0.1.0-x86_64.exe",
+                    "aegispq"
+                ]
+            ],
+            "shortcuts": [
+                [
+                    "aegispq-0.1.0-x86_64.exe",
+                    "AegisPQ"
+                ]
+            ]
+        },
+        "arm64": {
+            "url": "https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-arm64.exe",
+            "hash": "ae574bac93676a6237c95a3e289b74534830b26694e25451727d6fd41c49814f",
+            "bin": [
+                [
+                    "aegispq-0.1.0-arm64.exe",
+                    "aegispq"
+                ]
+            ],
+            "shortcuts": [
+                [
+                    "aegispq-0.1.0-arm64.exe",
+                    "AegisPQ"
+                ]
+            ]
+        }
+    },
+    "checkver": {
+        "github": "https://github.com/RohitNale/aegispq",
+        "regex": "v([\\d.]+)"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/RohitNale/aegispq/releases/download/v$version/aegispq-$version-x86_64.exe",
+                "hash": {
+                    "url": "https://github.com/RohitNale/aegispq/releases/download/v$version/SHA256SUMS.txt",
+                    "regex": "([a-fA-F0-9]{64})\\s+\\*?aegispq-$version-x86_64\\.exe"
+                },
+                "bin": [
+                    [
+                        "aegispq-$version-x86_64.exe",
+                        "aegispq"
+                    ]
+                ],
+                "shortcuts": [
+                    [
+                        "aegispq-$version-x86_64.exe",
+                        "AegisPQ"
+                    ]
+                ]
+            },
+            "arm64": {
+                "url": "https://github.com/RohitNale/aegispq/releases/download/v$version/aegispq-$version-arm64.exe",
+                "hash": {
+                    "url": "https://github.com/RohitNale/aegispq/releases/download/v$version/SHA256SUMS.txt",
+                    "regex": "([a-fA-F0-9]{64})\\s+\\*?aegispq-$version-arm64\\.exe"
+                },
+                "bin": [
+                    [
+                        "aegispq-$version-arm64.exe",
+                        "aegispq"
+                    ]
+                ],
+                "shortcuts": [
+                    [
+                        "aegispq-$version-arm64.exe",
+                        "AegisPQ"
+                    ]
+                ]
+            }
+        }
+    }
+}

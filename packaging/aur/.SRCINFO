@@ -1,0 +1,23 @@
+pkgbase = aegispq-bin
+	pkgdesc = Offline-first post-quantum SSH key auditor, hybrid key generator, SSH host manager, and encrypted secret vault.
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/RohitNale/aegispq
+	arch = x86_64
+	license = MIT
+	depends = alsa-lib
+	depends = dbus
+	depends = fontconfig
+	depends = libx11
+	depends = libxcb
+	depends = libxkbcommon
+	depends = libxkbcommon-x11
+	depends = vulkan-icd-loader
+	depends = wayland
+	provides = aegispq
+	conflicts = aegispq
+	options = !strip
+	source = aegispq-0.1.0-x86_64-unknown-linux-gnu.tar.gz::https://github.com/RohitNale/aegispq/releases/download/v0.1.0/aegispq-0.1.0-x86_64-unknown-linux-gnu.tar.gz
+	sha256sums = e70412c7a0df7a42c33ce4cb2112781735c7037cc2adc7c05abfe66a4fa1dbbb
+
+pkgname = aegispq-bin

@@ -1,0 +1,29 @@
+# Maintainer: RohitNale <RohitNale@users.noreply.github.com>
+# Generated from AegisPQ v0.1.0 release metadata.
+pkgname=aegispq-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Offline-first post-quantum SSH key auditor, hybrid key generator, SSH host manager, and encrypted secret vault."
+arch=('x86_64')
+url="https://github.com/RohitNale/aegispq"
+license=('MIT')
+depends=('alsa-lib' 'dbus' 'fontconfig' 'libx11' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'vulkan-icd-loader' 'wayland')
+provides=('aegispq')
+conflicts=('aegispq')
+options=('!strip')
+source=("aegispq-${pkgver}-x86_64-unknown-linux-gnu.tar.gz::${url}/releases/download/v${pkgver}/aegispq-${pkgver}-x86_64-unknown-linux-gnu.tar.gz")
+sha256sums=('e70412c7a0df7a42c33ce4cb2112781735c7037cc2adc7c05abfe66a4fa1dbbb')
+
+package() {
+  local _archive_dir="${srcdir}/aegispq-${pkgver}-x86_64-unknown-linux-gnu"
+
+  install -Dm755 "${_archive_dir}/aegispq" "${pkgdir}/usr/bin/aegispq"
+  install -Dm644 "${_archive_dir}/usr/share/applications/aegispq.desktop" \
+    "${pkgdir}/usr/share/applications/aegispq.desktop"
+  install -Dm644 "${_archive_dir}/usr/share/icons/hicolor/512x512/apps/aegispq.png" \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/aegispq.png"
+  install -Dm644 "${_archive_dir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "${_archive_dir}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 "${_archive_dir}/assets/icons/LICENSE" \
+    "${pkgdir}/usr/share/licenses/${pkgname}/assets-icons-LICENSE"
+}

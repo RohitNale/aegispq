@@ -2,6 +2,8 @@
 
 Pushing a version tag matching `v*` triggers `.github/workflows/release.yml`, which builds release binaries for five desktop targets and publishes a GitHub Release. Manual `workflow_dispatch` runs require an existing release tag.
 
+A successful `Release` workflow also triggers `.github/workflows/package-manifests.yml`, which generates and validates package-manager manifests from the published release's assets and `SHA256SUMS.txt`, uploads artifacts and a distribution report, and optionally runs publish adapters when dispatched with `publish: true`. Pull requests validate the checked-in manifests via `.github/workflows/package-validation.yml`. See [Package Distribution](./package-distribution.md) for the manager matrix, status model, secrets, validation commands, limitations, and external submission steps.
+
 ## Build Matrix
 
 | Target Triple | Runner OS | Packaged Output |
@@ -37,7 +39,7 @@ panic = "abort"
 
 ## Rustyard Registry Listing
 
-[`rustyard/aegispq.toml`](../../rustyard/aegispq.toml) is the registry manifest for [Rustyard](https://rustyard.store). Publish a non-draft, non-prerelease, latest GitHub Release first (tag `v*` on `main` with the workflow assets), then copy the manifest to `registry/apps/aegispq.toml` in a PR to `rustyardorg/rustyard` titled `feat(registry): add aegispq` and complete the PR template checkboxes.
+[`rustyard/aegispq.toml`](../../rustyard/aegispq.toml) is the registry manifest for [Rustyard](https://rustyard.store), generated from published release metadata by `scripts/packaging/generate.py`. Publish a non-draft, non-prerelease, latest GitHub Release first (tag `v*` on `main` with the workflow assets), then either run the `Package manifests` workflow with `publish=true` and `RUSTYARD_TOKEN` configured to open a PR, or copy the manifest to `registry/apps/aegispq.toml` in a PR to `rustyardorg/rustyard` titled `feat(registry): add aegispq` and complete the PR template checkboxes.
 
 Once merged, users install with:
 

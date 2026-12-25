@@ -43,7 +43,9 @@ Prebuilt archives are published for each tagged release (`v*`) on the [GitHub Re
 
 ## Option 2: Install with Rustyard
 
-AegisPQ is prepared for listing in the [Rustyard](https://rustyard.store) registry (`rustyardorg/rustyard`). Once the registry entry is merged, install and update it with the Rustyard CLI or desktop app:
+AegisPQ's Rustyard manifest is generated and validated, but the registry entry is not yet submitted or merged. Package-manager manifests (WinGet, Scoop, Chocolatey, Homebrew Cask, Flathub, AUR, Nix, Rustyard) are prepared and locally validated for v0.1.0; none are published yet. Until they are, use the GitHub Release downloads above. See [Package Distribution › Install test commands](../04-reference/package-distribution.md#install-test-commands) for the live status and commands.
+
+Once the [Rustyard](https://rustyard.store) registry entry (`rustyardorg/rustyard`) is merged, install and update it with the Rustyard CLI or desktop app:
 
 ```bash
 rustyard install aegispq

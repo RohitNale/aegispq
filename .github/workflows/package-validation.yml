@@ -1,0 +1,61 @@
+name: Package validation
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate package manifests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check Python version
+        run: python3 -c 'import sys; assert sys.version_info >= (3, 11), sys.version'
+
+      - name: Run packaging unit tests
+        run: python3 -m unittest discover -s scripts/packaging/tests -v
+
+      - name: Generate fixture metadata and validate output
+        run: |
+          set -euo pipefail
+          fixture_root="$RUNNER_TEMP/fixture-root"
+          mkdir -p "$fixture_root/assets"
+          cp scripts/packaging/tests/fixtures/Cargo.toml "$fixture_root/Cargo.toml"
+          cp Cargo.lock "$fixture_root/Cargo.lock"
+          cp assets/logo.png "$fixture_root/assets/logo.png"
+          python3 scripts/packaging/generate.py \
+            --config packaging/config.json \
+            --root "$fixture_root" \
+            --release-json scripts/packaging/tests/fixtures/release-v0.1.0.json \
+            --checksums-file scripts/packaging/tests/fixtures/SHA256SUMS-v0.1.0.txt \
+            --out-dir "$RUNNER_TEMP/generated" \
+            --metadata-out "$RUNNER_TEMP/release-metadata.json" \
+            --report-dir "$RUNNER_TEMP/report" \
+            --external
+
+      - name: Validate checked-in manifests against fixture metadata
+        run: |
+          set -euo pipefail
+          python3 scripts/packaging/validate.py \
+            --config packaging/config.json \
+            --release "$RUNNER_TEMP/release-metadata.json" \
+            --root . \
+            --external

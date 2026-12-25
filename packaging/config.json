@@ -1,0 +1,191 @@
+{
+  "schema_version": 1,
+  "application": {
+    "name": "AegisPQ",
+    "binary": "aegispq",
+    "windows_exe": "aegispq.exe",
+    "description": "Offline-first post-quantum SSH key auditor, hybrid key generator, SSH host manager, and encrypted secret vault.",
+    "short_description": "Post-quantum SSH key audit, generation, host manager, and encrypted secret vault.",
+    "publisher": "RohitNale",
+    "author": "RohitNale",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2026 AegisPQ contributors",
+    "keywords": [
+      "ssh",
+      "post-quantum",
+      "mldsa",
+      "security",
+      "vault"
+    ],
+    "categories": [
+      "command-line-utilities",
+      "cryptography",
+      "development-tools"
+    ],
+    "winget_package_identifier": "RohitNale.AegisPQ",
+    "winget_locale": "en-US",
+    "scoop_manifest": "aegispq",
+    "chocolatey_package": "aegispq",
+    "homebrew_cask": "aegispq",
+    "flathub_app_id": "io.github.RohitNale.AegisPQ",
+    "aur_package": "aegispq-bin",
+    "nix_package": "aegispq",
+    "crate": "aegispq",
+    "rustyard_id": "aegispq",
+    "inno_app_id": "8F3B6D4E-4B1C-4E9A-9D7A-3C2B5E6F7A8B",
+    "macos_bundle_id": "com.aegispq.desktop",
+    "macos_app_bundle": "AegisPQ.app",
+    "linux_desktop_id": "aegispq.desktop",
+    "linux_icon_name": "aegispq",
+    "linux_icon_path": "assets/logo.png"
+  },
+  "repository": {
+    "owner": "RohitNale",
+    "name": "aegispq",
+    "url": "https://github.com/RohitNale/aegispq",
+    "default_branch": "main",
+    "tag_prefix": "v",
+    "license_url": "https://github.com/RohitNale/aegispq/blob/main/LICENSE"
+  },
+  "targets": [
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "os": "windows",
+      "arch": "x86_64",
+      "assets": [
+        {
+          "name": "aegispq-{version}-x86_64.exe",
+          "artifact_type": "portable-executable",
+          "installer_formats": []
+        },
+        {
+          "name": "aegispq-{version}-x86_64-setup.exe",
+          "artifact_type": "installer",
+          "installer_formats": ["inno"]
+        }
+      ]
+    },
+    {
+      "target": "aarch64-pc-windows-msvc",
+      "os": "windows",
+      "arch": "arm64",
+      "assets": [
+        {
+          "name": "aegispq-{version}-arm64.exe",
+          "artifact_type": "portable-executable",
+          "installer_formats": []
+        },
+        {
+          "name": "aegispq-{version}-arm64-setup.exe",
+          "artifact_type": "installer",
+          "installer_formats": ["inno"]
+        }
+      ]
+    },
+    {
+      "target": "aarch64-apple-darwin",
+      "os": "macos",
+      "arch": "arm64",
+      "assets": [
+        {
+          "name": "aegispq-{version}-aarch64-apple-darwin.tar.gz",
+          "artifact_type": "archive",
+          "installer_formats": []
+        }
+      ]
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "os": "macos",
+      "arch": "x86_64",
+      "assets": [
+        {
+          "name": "aegispq-{version}-x86_64-apple-darwin.tar.gz",
+          "artifact_type": "archive",
+          "installer_formats": []
+        }
+      ]
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "os": "linux",
+      "arch": "x86_64",
+      "assets": [
+        {
+          "name": "aegispq-{version}-x86_64-unknown-linux-gnu.tar.gz",
+          "artifact_type": "archive",
+          "installer_formats": []
+        }
+      ]
+    }
+  ],
+  "unsupported_platforms": [
+    {
+      "os": "linux",
+      "arch": "arm64",
+      "reason": "No Linux ARM64 build target or release asset is produced."
+    }
+  ],
+  "checksums_file": "SHA256SUMS.txt",
+  "destinations": {
+    "winget": {
+      "repository": "microsoft/winget-pkgs",
+      "path": "manifests/r/RohitNale/AegisPQ/{version}",
+      "publish_secret": "WINGET_TOKEN",
+      "updated_via": "pull request"
+    },
+    "scoop": {
+      "repository": "RohitNale/scoop-bucket",
+      "path": "bucket/aegispq.json",
+      "publish_secret": "SCOOP_BUCKET_TOKEN",
+      "updated_via": "direct push to dedicated bucket"
+    },
+    "chocolatey": {
+      "repository": "https://push.chocolatey.org/",
+      "path": "aegispq.{version}.nupkg",
+      "publish_secret": "CHOCOLATEY_API_KEY",
+      "updated_via": "choco push (moderated)"
+    },
+    "homebrew": {
+      "repository": "RohitNale/homebrew-tap",
+      "path": "Casks/aegispq.rb",
+      "publish_secret": "HOMEBREW_TAP_TOKEN",
+      "updated_via": "direct push to dedicated tap"
+    },
+    "flathub": {
+      "repository": "flathub/io.github.RohitNale.AegisPQ",
+      "path": "packaging/flathub",
+      "publish_secret": "FLATHUB_TOKEN",
+      "updated_via": "initial submission pull request to flathub/flathub; routine builds via Flathub"
+    },
+    "aur": {
+      "repository": "ssh://aur@aur.archlinux.org/aegispq-bin.git",
+      "path": ".",
+      "publish_secret": "AUR_SSH_PRIVATE_KEY",
+      "updated_via": "git push to AUR"
+    },
+    "nix": {
+      "repository": "NixOS/nixpkgs",
+      "path": "pkgs/by-name/ae/aegispq/package.nix",
+      "publish_secret": "NIXPKGS_TOKEN",
+      "updated_via": "upstream pull request (manual review)"
+    },
+    "rustyard": {
+      "repository": "rustyardorg/rustyard",
+      "path": "registry/apps/aegispq.toml",
+      "publish_secret": "RUSTYARD_TOKEN",
+      "updated_via": "pull request"
+    },
+    "crates_io": {
+      "repository": "https://crates.io/crates/aegispq",
+      "path": ".",
+      "publish_secret": "CRATES_IO_TOKEN",
+      "updated_via": "disabled until workspace crate publication is validated"
+    }
+  },
+  "ci": {
+    "runner_home": "https://github.com/RohitNale/aegispq",
+    "release_workflow": "Release",
+    "min_python": "3.11"
+  }
+}
